@@ -281,7 +281,7 @@ def vigia(srv):
 def acao(p,q):
     with Trava():
         b=le(q['id']); V=len(b['versoes']); V=min(V,max(1,int(q.get('v') or V))) if p in('pino','traco') else V  # o comentário fica na versão em que foi feito
-        with open(os.path.join(DADOS,b['id'],'historico.jsonl'),'a',encoding='utf8') as h: h.write(json.dumps(dict(em=time.strftime('%Y-%m-%d %H:%M:%S'),acao=p,**{k:v for k,v in q.items() if k!='id'}),ensure_ascii=False)+'\n')  # rede de segurança: tudo que a pessoa faz fica registrado
+        with open(os.path.join(DADOS,b['id'],'historico.jsonl'),'a',encoding='utf8') as h: h.write(json.dumps({'em':time.strftime('%Y-%m-%d %H:%M:%S'),'acao':p,**{k:v for k,v in q.items() if k not in('id','em','acao')}},ensure_ascii=False)+'\n')  # rede de segurança: tudo que a pessoa faz fica registrado
         if p=='pino':
             t=str(q['texto']).strip()[:4000]
             if q.get('n'):
