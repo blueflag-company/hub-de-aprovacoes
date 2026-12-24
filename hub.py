@@ -46,7 +46,7 @@ def todos():
         if os.path.exists(arq(i)): r.append(le(i))
     return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
 def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
-def falta_enviar(b): return bool(b.get('veredito')) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
+def falta_enviar(b): return bool(b.get('veredito')) or any(x.get('novo') for x in b['itens']+b['geral']) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
 def na_tela(i):
     try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
     except OSError: return False
@@ -58,10 +58,31 @@ def opcoes(i,n):
             a=dict(a)
             if a.get('data-grupo') and a.get('data-op'): o.add((a['data-grupo'],a['data-op']))
     P().feed(open(os.path.join(DADOS,i,f'v{n}','index.html'),encoding='utf8').read()); return o
+def proprio(t): return re.split(r'(?:^|\n)(?:Marcados: |O que não foi comentado: )',t,maxsplit=1)[0]  # texto complementar sem as linhas que o hub acrescenta
+def reenvia(b):
+    """O que a pessoa corrigiu depois de enviado. Se a conversa ainda não tinha lido, só troca; se já leu, chega como correção."""
+    for x in b['itens']:
+        t=x.pop('novo',None)
+        if not t: continue
+        if x['estado']!='enviado': x['antes']=x['texto']; x.pop('resposta',None)
+        x.update(texto=t,estado='enviado')
+    for x in list(b['geral']):
+        t=x.pop('novo',None)
+        if not t: continue
+        if x['estado']=='enviado': x['texto']=t+x['texto'][len(proprio(x['texto'])):]
+        else: b['geral'].append(dict(v=x['v'],texto=t,antes=proprio(x['texto']),em=agora(),estado='enviado')); x['trocado']=True
+def corrigido(x): return f"CORREÇÃO, vale só este texto: {x['texto']} (substitui: \"{x['antes']}\")" if x.get('antes') else x['texto']
+RESTO=' > O que não comentei'  # marca do fim de cada seção: "está ok" ou "não está ok"
+def recusou(v): return v.get('resp')=='reprovado' or bool(v.get('resto_nao'))
+def do_resto(m):
+    """O que a pessoa disse do que não comentou, em uma linha para a conversa."""
+    onde=lambda ok:'; '.join(k[:-len(RESTO)] for k,v in m.items() if k.endswith(RESTO) and (v=='está ok')==ok)
+    return '. '.join(t+x for t,x in(('está OK em: ',onde(True)),('NÃO está ok em: ',onde(False))) if x)
+def texto_de(i,n): return ' '.join(html.unescape(re.sub(r'<[^>]*>',' ',open(os.path.join(DADOS,i,f'v{n}','index.html'),encoding='utf8').read())).split())
 def sem_decisao(b):
     """Na versão no ar não falta escolha e a conversa não pediu ok: é só novidade para ver, não cobra a pessoa."""
     V=b['versoes']; v=V[-1]
-    if len(V)>1 and not v.get('resp') and V[-2].get('resp')=='reprovado': return False  # a anterior foi reprovada: esta precisa de resposta
+    if len(V)>1 and not v.get('resp') and recusou(V[-2]): return False  # a anterior foi reprovada: esta precisa de resposta
     return not v.get('pede') and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
 AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
@@ -69,7 +90,10 @@ def entra(b,guarda_marcas):
     v=b.pop('espera'); m={}
     if guarda_marcas:
         ops=opcoes(b['id'],v['n'])
-        m={g:o for g,o in b.get('marcas',{}).items() if b.get('marcas_env',{}).get(g)!=o and (g,o) in ops}
+        novas={g:o for g,o in b.get('marcas',{}).items() if b.get('marcas_env',{}).get(g)!=o}; T=texto_de(b['id'],v['n'])
+        m={g:o for g,o in novas.items() if (g,o) in ops or(g.endswith(RESTO) and(g.startswith('Item inteiro') or g[:-len(RESTO)] in T))}
+        sumiu=do_resto({g:o for g,o in novas.items() if g.endswith(RESTO) and g not in m})  # a seção mudou de nome ou saiu: vira texto, para não se perder
+        if sumiu: b['rascunho']=(b.get('rascunho','').rstrip()+f"\nNa v{b['versoes'][-1]['n']}, o que não comentei {sumiu}").strip()
     b['versoes'].append(v); b['marcas']=m; b['marcas_env']={}
 escuta=lambda chat_id:os.path.join(DADOS,'.escuta-'+chat_id)
 def ouvindo(chat_id):
@@ -99,7 +123,7 @@ def publicar(a):
             s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
         open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
         # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
-        ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or ant.get('resp')!='reprovado')
+        ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or not recusou(ant))
         extra=dict(pede=True) if a.pede_ok or(troca_v and ant.get('pede')) else dict(nov=True) if ja and not opcoes(i,n) else {}
         if troca_v and ant.get('env'): extra['env']=True
         if not troca_v and b['versoes'] and (falta_enviar(b) or(b['estado']=='usuario' and na_tela(i))):  # nunca trocar a página embaixo de quem está respondendo
@@ -186,13 +210,13 @@ def novos(bs,tudo=False,F=None):
         if r:
             f=sorted({g for g,_ in opcoes(b['id'],N)}-set(b.get('marcas',{}))) if not b.get('entrou') else []
             o.append('resposta: '+VER[r]+('. Sem escolha em: '+'; '.join(f) if f else ''))
-        for x in I: o.append(f"{x['n']}{' (na v%d)'%x['v'] if x['v']<N else ''} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
+        for x in I: o.append(f"{x['n']}{' (na v%d)'%x['v'] if x['v']<N else ''} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {corrigido(x)}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
         for v in sorted({x['v'] for x in R}):
             H,Q=quadros(b,[x for x in R if x['v']==v]); k=int(time.time())
             for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira, abrir só se precisar'])] if len(Q)>1 or H>Q[0][1] else []),1):
                 a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
                 if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
-        for x in G: o.append(f"geral: {x['texto']}")
+        for x in G: o.append(f"geral: {corrigido(x)}")
         if not I and not G and not R and not r: o.append('aprovou este item sem comentários ("Está tudo certo neste item"). Vale só para este item; os outros da conversa continuam esperando')
     return '\n'.join(o)
 def marca_lido(chat):
@@ -228,6 +252,8 @@ def responder(a):
         for r in a.respostas:
             n,t=r.split('=',1)
             if n.strip()=='geral':
+                for x in b['geral'][:-1]:
+                    if x['estado'] in('enviado','lido'): x['estado']='feito'
                 if b['geral']: b['geral'][-1].update(resposta=t.strip(),estado='feito')
             elif n.strip()=='desenho':
                 for x in b.get('desenho',[]):
@@ -316,6 +342,12 @@ def acao(p,q):
                 x=[x for x in b['itens'] if x['n']==q['n'] and x['estado']=='rascunho'][0]; x['texto']=t
             else:
                 b['itens'].append(dict(n=b['prox'],v=V,ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
+        elif p=='corrige':  # muda o que já foi enviado. Até o próximo Enviar, continua valendo o texto antigo
+            x=next((x for x in b['itens'] if x['n']==q['n']),None) if q.get('n') else b['geral'][int(q['g'])]
+            t=str(q['texto']).strip()[:20000]
+            if x and x['estado']!='rascunho' and not x.get('trocado'):
+                if t and t!=(x['texto'] if q.get('n') else proprio(x['texto'])).strip(): x['novo']=t
+                else: x.pop('novo',None)
         elif p=='mover':  # só enquanto a conversa não leu; depois ela já trabalhou com o ponto antigo
             x=next((x for x in b['itens'] if x['n']==q['n'] and x['estado'] in('rascunho','enviado')),None)
             if x: x.update(x=min(1,max(0,float(q['x']))),y=min(1,max(0,float(q['y']))),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80])
@@ -358,8 +390,11 @@ def acao(p,q):
             if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
             for x in b['itens']+b.get('desenho',[]):
                 if x['estado']=='rascunho': x['estado']='enviado'
-            t=b['rascunho'].strip(); m=b.get('marcas',{})
-            if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
+            reenvia(b); t=b['rascunho'].strip(); m=b.get('marcas',{})
+            sep=lambda d:({k:v for k,v in d.items() if not k.endswith(RESTO)},{k:v for k,v in d.items() if k.endswith(RESTO)}); (esc,res),(esc0,res0)=sep(m),sep(b.get('marcas_env',{}))
+            if esc!=esc0: t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in esc.items()) or 'nenhum')
+            if res!=res0: t=(t+'\n' if t else '')+'O que não foi comentado: '+(do_resto(res) or 'desmarcou o que tinha dito antes')
+            b['marcas_env']=dict(m); b['versoes'][-1]['resto_nao']=any(v!='está ok' for v in res.values())
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
             b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True; b.pop('resp',None)
             if b.get('veredito'): b['resp']=b['versoes'][-1]['resp']=b.pop('veredito')
