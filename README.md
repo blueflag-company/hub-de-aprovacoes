@@ -43,6 +43,8 @@ Regras:
 - `data-ref="Seção > Item"` em cada trecho, para saber onde o comentário caiu.
 - Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
 - Correção só visual: `--trocar`, que mantém a versão e o horário. Bloco superado: `consulta ID`.
+- **Nunca publique versão nova enquanto a pessoa responde.** Se acontecer, o hub guarda a versão, avisa em `AVISO` e só a põe no ar quando ela enviar ou pedir. Não publique de novo: rode `esperar`.
+- `apagar` recusa item com resposta não enviada. Tudo o que a pessoa faz fica em `dados/ID/historico.jsonl`, para recuperar.
 - Cada conversa só publica, troca ou apaga os próprios blocos.
 - Envio, exclusão e publicação continuam pedindo o ok da pessoa no chat.
 

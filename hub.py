@@ -14,7 +14,7 @@
   python hub.py servir                              só a página
   python hub.py atualizar                           busca a versão nova agora (sozinho, o hub já confere de hora em hora)
 """
-import sys,os,json,re,time,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
+import sys,os,json,re,time,html,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
 os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
@@ -45,6 +45,17 @@ def todos():
         if os.path.exists(arq(i)): r.append(le(i))
     return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
 def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
+def falta_enviar(b): return any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
+def na_tela(i):
+    try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
+    except OSError: return False
+def entra(b,guarda_marcas):
+    """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
+    v=b.pop('espera'); m={}
+    if guarda_marcas:
+        s=open(os.path.join(DADOS,b['id'],f"v{v['n']}",'index.html'),encoding='utf8').read(); ops={(html.unescape(g),html.unescape(o)) for t in re.findall(r'<[^>]*data-op=[^>]*>',s) for g,o in [(re.search(r'data-grupo="([^"]*)"',t),re.search(r'data-op="([^"]*)"',t))] if g and o for g,o in [(g[1],o[1])]}
+        m={g:o for g,o in b.get('marcas',{}).items() if b.get('marcas_env',{}).get(g)!=o and (g,o) in ops}
+    b['versoes'].append(v); b['marcas']=m; b['marcas_env']={}
 escuta=lambda chat_id:os.path.join(DADOS,'.escuta-'+chat_id)
 def ouvindo(chat_id):
     try: return time.time()-os.path.getmtime(escuta(chat_id))<15
@@ -55,7 +66,7 @@ def publicar(a):
     chat=slug(a.chat); i=f'{chat}__{slug(a.titulo)}'; d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
     with Trava():
         b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
-        troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens'])
+        troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
         n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); os.makedirs(v,exist_ok=True); usados={}
         def copia(o):
             if o not in usados: usados[o]=f'{len(usados)+1}{os.path.splitext(o)[1].lower()}'; shutil.copy(o,os.path.join(v,usados[o]))
@@ -72,10 +83,18 @@ def publicar(a):
         else:
             s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
         open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
-        velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()))]; b['estado']=b['estado'] if troca_v else 'usuario'
-        if not troca_v: b['marcas']={}; b['marcas_env']={}
-        grava(b)
-    garantir(); print(i,f'v{n}',f'{URL}/#{chat}/{i}')
+        if not troca_v and b['versoes'] and (falta_enviar(b) or(b['estado']=='usuario' and na_tela(i))):  # nunca trocar a página embaixo de quem está respondendo
+            b['espera']=dict(n=n,em=agora(),c=time.time(),t=int(time.time())); grava(b); guardou=True
+        else: guardou=False
+        if guardou: pass
+        else:
+          b.pop('espera',None)
+          velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()))]; b['estado']=b['estado'] if troca_v else 'usuario'
+          if not troca_v: b['marcas']={}; b['marcas_env']={}
+          grava(b)
+    garantir()
+    if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
+    print(i,f'v{n}',f'{URL}/#{chat}/{i}')
 partes=lambda b:b['itens']+b['geral']+b.get('desenho',[])
 def quadros(b,T):
     """Junta traços vizinhos em quadros de até 1400 px de altura: [(y, altura, onde, H)]. A página tem 1800 px de largura."""
@@ -119,8 +138,9 @@ def novos(bs,tudo=False,F=None):
     for b in bs:
         I=[x for x in b['itens'] if tudo or x['estado']=='enviado']; G=[x for x in b['geral'] if tudo or x['estado']=='enviado']; R=[x for x in b.get('desenho',[]) if x['estado']=='enviado' or(tudo and x['estado']!='rascunho')]
         if not I and not G and not R and not (b['estado']=='enviado' and not tudo): continue
-        o.append(f"## {b['id']} v{len(b['versoes'])}")
-        for x in I: o.append(f"{x['n']} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
+        o.append(f"## {b['id']} v{len(b['versoes'])}"); N=len(b['versoes'])
+        if b.get('entrou'): o.append(f'(a v{N} entrou no ar agora. A pessoa respondeu olhando a versão anterior e ainda não viu a v{N})')
+        for x in I: o.append(f"{x['n']}{' (na v%d)'%x['v'] if x['v']<N else ''} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
         for v in sorted({x['v'] for x in R}):
             H,Q=quadros(b,[x for x in R if x['v']==v]); k=int(time.time())
             for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira'])] if len(Q)>1 or H>Q[0][1] else []),1):
@@ -134,7 +154,7 @@ def marca_lido(chat):
         if b['estado']=='enviado' or any(x['estado']=='enviado' for x in partes(b)):
             for x in partes(b):
                 if x['estado']=='enviado': x['estado']='lido'
-            b['estado']='lido'; grava(b)
+            b.pop('entrou',None); b['estado']='lido'; grava(b)
 def ler(a):
     F=[]
     with Trava():
@@ -180,8 +200,9 @@ def consulta(a):
     print('ok')
 def apagar(a):
     with Trava():
-        for i in a.ids: le(i); os.makedirs(os.path.join(DADOS,'.lixo'),exist_ok=True); shutil.move(os.path.join(DADOS,i),os.path.join(DADOS,'.lixo',f'{i}-{int(time.time())}'))
-    print('ok')
+        for i in a.ids:
+            if falta_enviar(le(i)) and not a.mesmo_assim: print(f'NÃO apagado: {i} tem resposta da pessoa ainda não enviada. Pergunte a ela antes; com o ok, use --mesmo-assim'); continue
+            os.makedirs(os.path.join(DADOS,'.lixo'),exist_ok=True); shutil.move(os.path.join(DADOS,i),os.path.join(DADOS,'.lixo',f'{i}-{int(time.time())}')); print('apagado:',i)
 
 # ---------- atualização ----------
 def baixa(u,**h):
@@ -231,23 +252,31 @@ def vigia(srv):
 # ---------- página ----------
 def acao(p,q):
     with Trava():
-        b=le(q['id'])
+        b=le(q['id']); V=len(b['versoes']); V=min(V,max(1,int(q.get('v') or V))) if p in('pino','traco') else V  # o comentário fica na versão em que foi feito
+        with open(os.path.join(DADOS,b['id'],'historico.jsonl'),'a',encoding='utf8') as h: h.write(json.dumps(dict(em=time.strftime('%Y-%m-%d %H:%M:%S'),acao=p,**{k:v for k,v in q.items() if k!='id'}),ensure_ascii=False)+'\n')  # rede de segurança: tudo que a pessoa faz fica registrado
         if p=='pino':
             t=str(q['texto']).strip()[:4000]
             if q.get('n'):
                 x=[x for x in b['itens'] if x['n']==q['n'] and x['estado']=='rascunho'][0]; x['texto']=t
             else:
-                b['itens'].append(dict(n=b['prox'],v=len(b['versoes']),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
+                b['itens'].append(dict(n=b['prox'],v=V,ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
         elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
         elif p=='traco':
             P=[[min(1,max(0,float(x))),min(1,max(0,float(y)))] for x,y in q['p'][:4000]]
             if not P: raise ValueError('vazio')
-            b.setdefault('desenho',[]).append(dict(v=len(b['versoes']),p=P,h=max(100,min(60000,int(q['h']))),ref=str(q.get('ref',''))[:120],em=agora(),estado='rascunho'))
+            b.setdefault('desenho',[]).append(dict(v=V,p=P,h=max(100,min(60000,int(q['h']))),ref=str(q.get('ref',''))[:120],em=agora(),estado='rascunho'))
         elif p=='destraco':
             R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
         elif p=='ignora':  # some da lista de pendências até a conversa publicar versão nova ou responder
             if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
         elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
+        elif p=='marca' and 'muda' in q:  # só o que mudou, para uma aba não apagar o que a outra marcou
+            m=b.setdefault('marcas',{})
+            for k,v in list(dict(q['muda']).items())[:200]:
+                if v: m[str(k)[:120]]=str(v)[:120]
+                else: m.pop(str(k)[:120],None)
+        elif p=='versao':
+            if b.get('espera'): entra(b,True); b['estado']='usuario'
         elif p=='marca': b['marcas']={str(k)[:120]:str(v)[:120] for k,v in list(dict(q['marcas']).items())[:200] if v}
         elif p=='enviar':
             if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
@@ -257,6 +286,7 @@ def acao(p,q):
             if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
             b['rascunho']=''; b['estado']='enviado'
+            if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
         grava(b); return b
 class H(BaseHTTPRequestHandler):
@@ -275,6 +305,8 @@ class H(BaseHTTPRequestHandler):
         if p=='/': return s.arquivo(AQUI,'app.html')
         if p=='/vivo': return s.sai(200,'"revisoes"')
         if p=='/api/tudo':
+            for i in up.parse_qs(up.urlparse(s.path).query).get('aberto',[''])[0].split(',')[:30]:
+                if re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) and os.path.exists(arq(i)): open(os.path.join(DADOS,'.aberto-'+i),'w').close()
             B=todos(); return s.sai(200,dict(app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
         if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
         if p.startswith('/desenho/'):
@@ -313,7 +345,7 @@ if __name__=='__main__':
     x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
     x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)
     x=S.add_parser('consulta'); x.add_argument('ids',nargs='+'); x.set_defaults(f=consulta)
-    x=S.add_parser('apagar'); x.add_argument('ids',nargs='+'); x.set_defaults(f=apagar)
+    x=S.add_parser('apagar'); x.add_argument('ids',nargs='+'); x.add_argument('--mesmo-assim',action='store_true'); x.set_defaults(f=apagar)
     x=S.add_parser('atualizar'); x.set_defaults(f=atualizar)
     x=S.add_parser('servir'); x.set_defaults(f=servir)
     a=P.parse_args(); a.f(a)
