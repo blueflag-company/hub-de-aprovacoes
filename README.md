@@ -53,6 +53,7 @@ Regras:
 - No clique normal, a imagem cresce de leve com o mouse em cima e abre maior no clique. Publique a imagem em tamanho bom.
 - **Nunca publique versão nova enquanto a pessoa responde.** Se acontecer, o hub guarda a versão, avisa em `AVISO` e só a põe no ar quando ela enviar ou pedir. Não publique de novo: rode `esperar`.
 - `apagar` recusa item com resposta não enviada. Tudo o que a pessoa faz fica em `dados/ID/historico.jsonl`, para recuperar.
+- **Histórico e espaço** (no menu): o hub guarda tudo até a pessoa apagar. A tela mostra o peso de cada conversa, sugere o que limpar, abre a pasta e apaga, para a lixeira do hub (dá para restaurar) ou de vez. Se um comando responder `não existe`, a pessoa pode ter apagado o item: pergunte antes de publicar de novo.
 - Cada conversa só publica, troca ou apaga os próprios blocos.
 - Envio, exclusão e publicação continuam pedindo o ok da pessoa no chat.
 

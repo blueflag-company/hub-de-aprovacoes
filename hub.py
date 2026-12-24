@@ -286,6 +286,86 @@ def apagar(a):
             if falta_enviar(le(i)) and not a.mesmo_assim: print(f'NÃO apagado: {i} tem resposta da pessoa ainda não enviada. Pergunte a ela antes; com o ok, use --mesmo-assim'); continue
             os.makedirs(os.path.join(DADOS,'.lixo'),exist_ok=True); shutil.move(os.path.join(DADOS,i),os.path.join(DADOS,'.lixo',f'{i}-{int(time.time())}')); print('apagado:',i)
 
+# ---------- espaço: quanto cada conversa ocupa, abrir a pasta, lixeira ----------
+LIXO=os.path.join(DADOS,'.lixo'); NO_LIXO=re.compile(r'([a-z0-9-]+(?:__[a-z0-9-]+)?)-(\d{10})(\.versoes)?')
+def pesa(p):
+    n=0
+    for a,_,F in os.walk(p):
+        for f in F:
+            try: n+=os.path.getsize(os.path.join(a,f))
+            except OSError: pass
+    return n
+def velhas(b):
+    """Pastas de versões que já saíram do ar. Fica a atual, a que espera para entrar e a que ainda tem comentário ou desenho em aberto."""
+    fica={b['versoes'][-1]['n'],b.get('espera',{}).get('n')}|{x.get('v') for x in partes(b) if x['estado']!='feito'}
+    return [p for v in b['versoes'] if v['n'] not in fica and os.path.isdir(p:=os.path.join(DADOS,b['id'],f"v{v['n']}"))]
+def espaco():
+    I=[]
+    for b in todos():
+        d=os.path.join(DADOS,b['id']); h=os.path.join(d,'historico.jsonl')
+        I.append(dict(id=b['id'],chat=b['chat'],chat_id=b['chat_id'],pasta=b['pasta'],titulo=b['titulo'],estado=b['estado'],tam=pesa(d),antigas=sum(map(pesa,velhas(b))),n_antigas=len(velhas(b)),versoes=len(b['versoes']),coment=len(b['itens']),desenhos=len(b.get('desenho',[])),
+            falta=falta_enviar(b),uso=max(b['versoes'][-1].get('c',0),os.path.getmtime(h) if os.path.exists(h) else 0)))
+    L=[]
+    for n in os.listdir(LIXO) if os.path.isdir(LIXO) else []:
+        m=NO_LIXO.fullmatch(n)
+        if not m: continue
+        d=os.path.join(LIXO,n)
+        try: b=json.load(open(os.path.join(DADOS,m[1]) + '/bloco.json' if m[3] else os.path.join(d,'bloco.json'),encoding='utf8'))
+        except (OSError,ValueError): b={}
+        L.append(dict(nome=n,titulo=b.get('titulo',m[1]),chat=b.get('chat',''),tam=pesa(d),em=int(m[2]),versoes=len(os.listdir(d)) if m[3] else 0,volta=bool(b) if m[3] else not os.path.exists(arq(m[1]))))
+    return dict(itens=I,lixo=sorted(L,key=lambda x:-x['em']),livre=shutil.disk_usage(DADOS).free)
+def some(n):
+    """Apaga de vez algo que já está na lixeira."""
+    if not NO_LIXO.fullmatch(n): raise ValueError('nome')
+    def solta(f,p,_): os.chmod(p,0o700); f(p)
+    shutil.rmtree(os.path.join(LIXO,n),onerror=solta)
+def abre_pasta(p,marca=False):
+    if os.name=='nt': subprocess.Popen(f'explorer /select,"{p}"' if marca else ['explorer',p])
+    elif sys.platform=='darwin': subprocess.Popen(['open','-R',p] if marca else ['open',p])
+    else: subprocess.Popen(['xdg-open',os.path.dirname(p) if marca else p])
+def mexe_espaco(p,q):
+    """abre: mostra a pasta. lixeira: tira do hub (ids, ou só as versões antigas deles), com de_vez já libera o espaço. restaura e esvazia: nomes da lixeira."""
+    if p=='abre':
+        ids=[le(i)['id'] for i in list(q.get('ids',[]))[:200]]
+        if q.get('lixo'): os.makedirs(LIXO,exist_ok=True); abre_pasta(LIXO)
+        elif len(ids)==1: abre_pasta(os.path.join(DADOS,ids[0]))
+        elif ids: abre_pasta(os.path.join(DADOS,sorted(ids)[0]),True)
+        else: abre_pasta(DADOS)
+        return {}
+    feitos=[]
+    with Trava():
+        if p=='lixeira':
+            os.makedirs(LIXO,exist_ok=True); k=int(time.time())
+            for i in list(q['ids'])[:200]:
+                b=le(i); n=f'{i}-{k}'+('.versoes' if q.get('versoes') else ''); d=os.path.join(LIXO,n)
+                if q.get('versoes'):
+                    V=velhas(b)
+                    if not V: continue
+                    os.makedirs(d,exist_ok=True)
+                    for v in V: os.replace(v,os.path.join(d,os.path.basename(v)))
+                    feitos.append(n)
+                else: os.replace(os.path.join(DADOS,i),d); feitos+=[] if falta_enviar(b) else [n]  # resposta não enviada nunca some direto: fica na lixeira
+            if q.get('de_vez'):
+                for n in feitos: some(n)
+        elif p=='restaura':
+            for n in list(q['nomes'])[:200]:
+                m=NO_LIXO.fullmatch(n); d=os.path.join(LIXO,n)
+                if not m or not os.path.isdir(d): raise ValueError('nome')
+                if m[3]:
+                    le(m[1])
+                    for v in os.listdir(d):
+                        if not os.path.exists(f:=os.path.join(DADOS,m[1],v)): os.replace(os.path.join(d,v),f)
+                    some(n)
+                elif os.path.exists(arq(m[1])): raise ValueError('já existe')
+                else:
+                    f=os.path.join(DADOS,m[1])
+                    if os.path.isdir(f): os.rmdir(f)
+                    os.replace(d,f)
+        elif p=='esvazia':
+            for n in list(q['nomes'])[:500]: some(n)
+        else: raise KeyError(p)
+    return espaco()
+
 # ---------- atualização ----------
 def baixa(u,**h):
     try: return ur.urlopen(ur.Request(u,headers={'User-Agent':'hub-de-aprovacoes',**h}),timeout=20).read()
@@ -420,6 +500,7 @@ class H(BaseHTTPRequestHandler):
             for i in up.parse_qs(up.urlparse(s.path).query).get('aberto',[''])[0].split(',')[:30]:
                 if re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) and os.path.exists(arq(i)): open(os.path.join(DADOS,'.aberto-'+i),'w').close()
             B=todos(); return s.sai(200,dict(app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
+        if p=='/api/espaco': return s.sai(200,espaco())
         if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
         if p.startswith('/desenho/'):
             try: return s.sai(200,camada(p[9:],up.parse_qs(up.urlparse(s.path).query)),'text/html; charset=utf-8')
@@ -429,7 +510,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(s):
         # só a própria página pode gravar
         if not s.host() or s.headers.get('Origin') not in(URL,f'http://127.0.0.1:{PORTA}') or 'json' not in s.headers.get('Content-Type',''): return s.sai(403,'{}')
-        try: s.sai(200,acao(s.path.replace('/api/',''),json.loads(s.rfile.read(min(int(s.headers['Content-Length']),200000)))))
+        try:
+            q=json.loads(s.rfile.read(min(int(s.headers['Content-Length']),200000))); p=s.path.replace('/api/','')
+            s.sai(200,mexe_espaco(p[7:],q) if p.startswith('espaco/') else acao(p,q))
+        except OSError as e: s.sai(409,dict(erro='aberto em outro programa' if p.startswith('espaco/') else str(e)))
         except (KeyError,IndexError,ValueError,TypeError) as e: s.sai(400,dict(erro=str(e)))
 def no_ar():
     try: return b'revisoes' in ur.urlopen(f'http://127.0.0.1:{PORTA}/vivo',timeout=2).read()
@@ -461,4 +545,7 @@ if __name__=='__main__':
     x=S.add_parser('apagar'); x.add_argument('ids',nargs='+'); x.add_argument('--mesmo-assim',action='store_true'); x.set_defaults(f=apagar)
     x=S.add_parser('atualizar'); x.set_defaults(f=atualizar)
     x=S.add_parser('servir'); x.set_defaults(f=servir)
-    a=P.parse_args(); a.f(a)
+    a=P.parse_args()
+    try: a.f(a)
+    except KeyError as e:
+        i=str(e).strip("'\""); sys.exit(f'não existe: {i}. '+('A pessoa apagou este item do hub e ele está na lixeira. Pergunte a ela antes de publicar de novo.' if any((m:=NO_LIXO.fullmatch(n)) and m[1]==i and not m[3] for n in(os.listdir(LIXO) if os.path.isdir(LIXO) else [])) else 'Pode ter sido apagado: confira com a pessoa antes de publicar de novo.'))
