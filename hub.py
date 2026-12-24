@@ -127,7 +127,7 @@ def novos(bs,tudo=False,F=None):
                 a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
                 if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
         for x in G: o.append(f"geral: {x['texto']}")
-        if not I and not G and not R: o.append('sem comentários, só marcou como pronto')
+        if not I and not G and not R: o.append('aprovou este item sem comentários ("Está tudo certo neste item"). Vale só para este item; os outros da conversa continuam esperando')
     return '\n'.join(o)
 def marca_lido(chat):
     for b in do_chat(chat):
@@ -245,6 +245,8 @@ def acao(p,q):
             b.setdefault('desenho',[]).append(dict(v=len(b['versoes']),p=P,h=max(100,min(60000,int(q['h']))),ref=str(q.get('ref',''))[:120],em=agora(),estado='rascunho'))
         elif p=='destraco':
             R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
+        elif p=='ignora':  # some da lista de pendências até a conversa publicar versão nova ou responder
+            if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
         elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
         elif p=='marca': b['marcas']={str(k)[:120]:str(v)[:120] for k,v in list(dict(q['marcas']).items())[:200] if v}
         elif p=='enviar':
