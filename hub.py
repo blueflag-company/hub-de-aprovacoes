@@ -8,7 +8,7 @@
   python hub.py esperar --chat "NOME DA CONVERSA"   rodar em segundo plano: termina quando a pessoa aperta "Enviar", com os comentários de todos os blocos
   python hub.py ler --chat "..." [--tudo]           o que ainda não foi lido
   python hub.py responder ID "1=feito, troquei" "geral=ok"
-        desenho: a pessoa também risca o layout. Chega como "desenho N [onde] imagem.png": abrir a imagem para ver o que foi marcado. Responder com "desenho=..."
+        desenho: a pessoa também risca o layout. Chega como "desenho N [onde] imagem.png": abrir a imagem para ver o que foi marcado; a da página inteira, só se precisar. Responder com "desenho=..."
   python hub.py consulta ID [ID ...]                bloco que já foi superado: vai para o fim, como "Só consulta"
   python hub.py apagar ID [ID ...]                  tira o bloco da página (vai para dados/.lixo)
   python hub.py servir                              só a página
@@ -121,7 +121,7 @@ def fotografa(F):
     def uma(f):
         u,a,h=f
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
-            try: subprocess.run([n,'--headless=new','--disable-gpu','--hide-scrollbars','--no-first-run','--force-device-scale-factor=1','--virtual-time-budget=5000',f'--user-data-dir={t}',f'--window-size=1800,{h}',f'--screenshot={a}',u],capture_output=True,timeout=40,creationflags=0x08000000 if os.name=='nt' else 0)
+            try: subprocess.run([n,'--headless=new','--disable-gpu','--hide-scrollbars','--no-first-run','--force-device-scale-factor=0.6','--virtual-time-budget=5000',f'--user-data-dir={t}',f'--window-size=1800,{h}',f'--screenshot={a}',u],capture_output=True,timeout=40,creationflags=0x08000000 if os.name=='nt' else 0)
             except Exception: pass
         if not os.path.exists(a): print(f'AVISO: sem a imagem {os.path.basename(a)}. Abra no navegador: {u}')
     if not n: return [print('AVISO: sem Chrome ou Edge para gerar a imagem. Abra no navegador:',u) for u,_,_ in F]
@@ -143,7 +143,7 @@ def novos(bs,tudo=False,F=None):
         for x in I: o.append(f"{x['n']}{' (na v%d)'%x['v'] if x['v']<N else ''} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
         for v in sorted({x['v'] for x in R}):
             H,Q=quadros(b,[x for x in R if x['v']==v]); k=int(time.time())
-            for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira'])] if len(Q)>1 or H>Q[0][1] else []),1):
+            for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira, abrir só se precisar'])] if len(Q)>1 or H>Q[0][1] else []),1):
                 a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
                 if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
         for x in G: o.append(f"geral: {x['texto']}")
@@ -260,6 +260,17 @@ def acao(p,q):
                 x=[x for x in b['itens'] if x['n']==q['n'] and x['estado']=='rascunho'][0]; x['texto']=t
             else:
                 b['itens'].append(dict(n=b['prox'],v=V,ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
+        elif p=='mover':  # só enquanto a conversa não leu; depois ela já trabalhou com o ponto antigo
+            x=next((x for x in b['itens'] if x['n']==q['n'] and x['estado'] in('rascunho','enviado')),None)
+            if x: x.update(x=min(1,max(0,float(q['x']))),y=min(1,max(0,float(q['y']))),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80])
+        elif p=='limpar':
+            b['itens']=[x for x in b['itens'] if x['estado']!='rascunho']; b['desenho']=[x for x in b.get('desenho',[]) if x['estado']!='rascunho']
+        elif p=='volta':  # desfazer: devolve o que a pessoa tinha apagado e ainda não enviou
+            for x in q.get('itens',[])[:500]:
+                n=int(x['n'])
+                if 0<n<b['prox'] and not any(y['n']==n for y in b['itens']): b['itens'].append(dict(n=n,v=min(V,max(1,int(x['v']))),ref=str(x.get('ref',''))[:120],trecho=str(x.get('trecho',''))[:80],x=min(1,max(0,float(x['x']))),y=min(1,max(0,float(x['y']))),texto=str(x['texto'])[:4000],em=str(x.get('em') or agora())[:20],estado='rascunho'))
+            b['itens'].sort(key=lambda x:x['n'])
+            for x in q.get('desenho',[])[:500]: b.setdefault('desenho',[]).append(dict(v=min(V,max(1,int(x['v']))),p=[[min(1,max(0,float(c))) for c in k[:2]] for k in x['p'][:4000]],h=max(100,min(60000,int(x['h']))),ref=str(x.get('ref',''))[:120],em=str(x.get('em') or agora())[:20],estado='rascunho'))
         elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
         elif p=='traco':
             P=[[min(1,max(0,float(x))),min(1,max(0,float(y)))] for x,y in q['p'][:4000]]
