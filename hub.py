@@ -8,6 +8,7 @@
   python hub.py esperar --chat "NOME DA CONVERSA"   rodar em segundo plano: termina quando a pessoa aperta "Enviar", com os comentários de todos os blocos
   python hub.py ler --chat "..." [--tudo]           o que ainda não foi lido
   python hub.py responder ID "1=feito, troquei" "geral=ok"
+        desenho: a pessoa também risca o layout. Chega como "desenho N [onde] imagem.png": abrir a imagem para ver o que foi marcado. Responder com "desenho=..."
   python hub.py consulta ID [ID ...]                bloco que já foi superado: vai para o fim, como "Só consulta"
   python hub.py apagar ID [ID ...]                  tira o bloco da página (vai para dados/.lixo)
   python hub.py servir                              só a página
@@ -75,27 +76,71 @@ def publicar(a):
         if not troca_v: b['marcas']={}; b['marcas_env']={}
         grava(b)
     garantir(); print(i,f'v{n}',f'{URL}/#{chat}/{i}')
-def novos(bs,tudo=False):
+partes=lambda b:b['itens']+b['geral']+b.get('desenho',[])
+def quadros(b,T):
+    """Junta traços vizinhos em quadros de até 1400 px de altura: [(y, altura, onde, H)]. A página tem 1800 px de largura."""
+    H=max(x['h'] for x in T); g=[]
+    for a,z,r in sorted((min(q[1] for q in x['p'])*H,max(q[1] for q in x['p'])*H,x.get('ref') or 'solto') for x in T):
+        if g and a-g[-1][1]<200 and max(z,g[-1][1])-g[-1][0]<1100: g[-1][1]=max(z,g[-1][1]); r in g[-1][2] or g[-1][2].append(r)
+        else: g.append([a,z,[r]])
+    o=[]
+    for a,z,r in g:
+        h=min(H,max(700,int(z-a)+300)); y=int(max(0,min((a+z)/2-h/2,H-h))); o.append((y,h,r))
+    return H,o
+def navegador():
+    for n in('chrome','google-chrome','chromium','msedge','microsoft-edge'):
+        if shutil.which(n): return shutil.which(n)
+    for r in[os.environ.get(k) for k in('PROGRAMFILES','PROGRAMFILES(X86)','LOCALAPPDATA')]:
+        for c in('Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe'):
+            if r and os.path.exists(os.path.join(r,c)): return os.path.join(r,c)
+    for c in('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'):
+        if os.path.exists(c): return c
+def fotografa(F):
+    """F = [(endereço, arquivo, altura)]. Fotografa o layout com o desenho por cima, com o navegador do computador, sem abrir janela."""
+    if not F: return
+    garantir(); n=navegador()
+    def uma(f):
+        u,a,h=f
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            try: subprocess.run([n,'--headless=new','--disable-gpu','--hide-scrollbars','--no-first-run','--force-device-scale-factor=1','--virtual-time-budget=5000',f'--user-data-dir={t}',f'--window-size=1800,{h}',f'--screenshot={a}',u],capture_output=True,timeout=40,creationflags=0x08000000 if os.name=='nt' else 0)
+            except Exception: pass
+        if not os.path.exists(a): print(f'AVISO: sem a imagem {os.path.basename(a)}. Abra no navegador: {u}')
+    if not n: return [print('AVISO: sem Chrome ou Edge para gerar a imagem. Abra no navegador:',u) for u,_,_ in F]
+    for i in range(0,len(F),3):
+        L=[threading.Thread(target=uma,args=(f,)) for f in F[i:i+3]]; [x.start() for x in L]; [x.join() for x in L]
+def camada(i,q):
+    """Página só com o layout e o desenho por cima (/desenho/ID?v=1&y=0): é o que vira imagem."""
+    b=le(i); v=int(q.get('v',[len(b['versoes'])])[0]); y=int(q.get('y',[0])[0]); T=[x for x in b.get('desenho',[]) if x['v']==v and x['estado']!='rascunho']; H=max([x['h'] for x in T] or [2000])
+    d=['M'+'L'.join(f'{px*1800:.1f} {py*H:.1f}' for px,py in x['p'])+('l.1 0' if len(x['p'])<2 else '') for x in T]
+    s=''.join(f'<path d="{x}" stroke="#fff" stroke-width="15"/>' for x in d)+''.join(f'<path d="{x}" stroke="#1461ED" stroke-width="8"/>' for x in d)
+    return f'<!doctype html><meta charset="utf8"><title>Desenho</title><style>*{{margin:0}}body{{overflow:hidden;background:#EBEBEB}}div{{position:relative;width:1800px;height:{H}px;margin-top:-{y}px}}iframe,svg{{position:absolute;left:0;top:0;width:1800px;height:{H}px;border:0}}</style><div><iframe src="/b/{i}/v{v}/index.html" scrolling="no" sandbox="allow-same-origin"></iframe><svg viewBox="0 0 1800 {H}" fill="none" stroke-linecap="round" stroke-linejoin="round">{s}</svg></div>'
+def novos(bs,tudo=False,F=None):
     o=[]
     for b in bs:
-        I=[x for x in b['itens'] if tudo or x['estado']=='enviado']; G=[x for x in b['geral'] if tudo or x['estado']=='enviado']
-        if not I and not G and not (b['estado']=='enviado' and not tudo): continue
+        I=[x for x in b['itens'] if tudo or x['estado']=='enviado']; G=[x for x in b['geral'] if tudo or x['estado']=='enviado']; R=[x for x in b.get('desenho',[]) if x['estado']=='enviado' or(tudo and x['estado']!='rascunho')]
+        if not I and not G and not R and not (b['estado']=='enviado' and not tudo): continue
         o.append(f"## {b['id']} v{len(b['versoes'])}")
         for x in I: o.append(f"{x['n']} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
+        for v in sorted({x['v'] for x in R}):
+            H,Q=quadros(b,[x for x in R if x['v']==v]); k=int(time.time())
+            for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira'])] if len(Q)>1 or H>Q[0][1] else []),1):
+                a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
+                if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
         for x in G: o.append(f"geral: {x['texto']}")
-        if not I and not G: o.append('sem comentários, só marcou como pronto')
+        if not I and not G and not R: o.append('sem comentários, só marcou como pronto')
     return '\n'.join(o)
 def marca_lido(chat):
     for b in do_chat(chat):
-        if b['estado']=='enviado' or any(x['estado']=='enviado' for x in b['itens']+b['geral']):
-            for x in b['itens']+b['geral']:
+        if b['estado']=='enviado' or any(x['estado']=='enviado' for x in partes(b)):
+            for x in partes(b):
                 if x['estado']=='enviado': x['estado']='lido'
             b['estado']='lido'; grava(b)
 def ler(a):
+    F=[]
     with Trava():
-        t=novos(do_chat(a.chat),a.tudo)
+        t=novos(do_chat(a.chat),a.tudo,F)
         if not a.tudo: marca_lido(a.chat)
-    print(t or 'nada novo')
+    fotografa(F); print(t or 'nada novo')
 def esperar(a):
     c=slug(a.chat); e=escuta(c); k=0
     try:
@@ -105,8 +150,8 @@ def esperar(a):
             k+=1
             with Trava():
                 p=any(b['estado']=='enviado' for b in do_chat(a.chat))
-                if p: t=novos(do_chat(a.chat)); marca_lido(a.chat)
-            if p: print(t); return
+                if p: F=[]; t=novos(do_chat(a.chat),F=F); marca_lido(a.chat)
+            if p: fotografa(F); print(t); return
             time.sleep(2)
     finally:
         try: os.remove(e)
@@ -118,11 +163,14 @@ def responder(a):
             n,t=r.split('=',1)
             if n.strip()=='geral':
                 if b['geral']: b['geral'][-1].update(resposta=t.strip(),estado='feito')
+            elif n.strip()=='desenho':
+                for x in b.get('desenho',[]):
+                    if x['estado'] in('enviado','lido'): x.update(resposta=t.strip(),estado='feito')
             else:
                 x=[x for x in b['itens'] if x['n']==int(n)]
                 if not x: print('não existe:',n); continue
                 x[0].update(resposta=t.strip(),estado='feito')
-        if not any(x['estado'] in('enviado','lido') for x in b['itens']+b['geral']): b['estado']='usuario'
+        if not any(x['estado'] in('enviado','lido') for x in partes(b)): b['estado']='usuario'
         grava(b)
     print('ok')
 
@@ -191,11 +239,17 @@ def acao(p,q):
             else:
                 b['itens'].append(dict(n=b['prox'],v=len(b['versoes']),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
         elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
+        elif p=='traco':
+            P=[[min(1,max(0,float(x))),min(1,max(0,float(y)))] for x,y in q['p'][:4000]]
+            if not P: raise ValueError('vazio')
+            b.setdefault('desenho',[]).append(dict(v=len(b['versoes']),p=P,h=max(100,min(60000,int(q['h']))),ref=str(q.get('ref',''))[:120],em=agora(),estado='rascunho'))
+        elif p=='destraco':
+            R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
         elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
         elif p=='marca': b['marcas']={str(k)[:120]:str(v)[:120] for k,v in list(dict(q['marcas']).items())[:200] if v}
         elif p=='enviar':
             if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
-            for x in b['itens']:
+            for x in b['itens']+b.get('desenho',[]):
                 if x['estado']=='rascunho': x['estado']='enviado'
             t=b['rascunho'].strip(); m=b.get('marcas',{})
             if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
@@ -221,6 +275,9 @@ class H(BaseHTTPRequestHandler):
         if p=='/api/tudo':
             B=todos(); return s.sai(200,dict(app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
         if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
+        if p.startswith('/desenho/'):
+            try: return s.sai(200,camada(p[9:],up.parse_qs(up.urlparse(s.path).query)),'text/html; charset=utf-8')
+            except (KeyError,ValueError): return s.sai(404,'{}')
         if p.startswith('/b/') and not p.endswith('.json'): return s.arquivo(DADOS,p[3:])
         s.sai(404,'{}')
     def do_POST(s):

@@ -1,6 +1,6 @@
 # Hub de Aprovações
 
-Página da BLUEFLAG que roda no seu computador, em http://localhost:4747. O Claude publica ali uma análise ou entrega grande, você clica no ponto que quer comentar, marca as opções que aprova e aperta **Enviar**. A conversa recebe tudo de uma vez, em texto.
+Página da BLUEFLAG que roda no seu computador, em http://localhost:4747. O Claude publica ali uma análise ou entrega grande, você clica no ponto que quer comentar, desenha por cima com o botão direito, marca as opções que aprova e aperta **Enviar**. A conversa recebe tudo de uma vez, em texto.
 
 ## Instalar
 
@@ -34,6 +34,7 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 1. Copie `modelo.html`, troque o conteúdo e apague as seções que não usar. **O visual é sempre o do modelo**: todas as classes estão em `fixo/analise.css`. Não crie estilo, cor, fonte ou layout novo.
 2. `publicar --pasta "CLIENTE / PROJETO" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" pagina.html`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova.
 3. `esperar --chat "NOME DA CONVERSA"` em segundo plano. Termina quando a pessoa aperta Enviar e traz os comentários de todos os blocos da conversa.
+   Se a pessoa riscou o layout, vem também `desenho N [onde] imagem.png`, o layout com o desenho por cima. **Abra cada imagem** antes de responder, com `"desenho=..."`.
 4. `responder ID "1=o que foi feito" "geral=..."` e, se algo mudou, publique a versão nova.
 
 Regras:
