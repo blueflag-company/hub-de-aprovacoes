@@ -44,10 +44,10 @@ Regras:
 - `data-ref="Seção > Item"` em cada trecho, para saber onde o comentário caiu.
 - Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
 - Correção só visual: `--trocar`, que mantém a versão e o horário. Bloco superado: `consulta ID`.
-- **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
+- **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. A pessoa pode marcar como lido: isso não é aprovação, e a conversa não é avisada. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
 - **Resposta do item**: a pessoa marca Aprovado, Reprovado ou Observação e aperta Enviar. Chega na linha `resposta:` e vale só para aquele item. Reprovado: não siga com a versão, e a próxima volta a cobrar. Observação: não aprovou nem reprovou.
 - **Desenhar**: caneta, marca-texto, seta, retângulo, círculo e borracha, com cor, espessura e suavização. Segurar parado no fim do traço deixa a linha reta, e as pontas podem ser arrastadas até o envio. Shift trava o ângulo.
-- **O que não comentei**: no fim do item, depois do texto complementar, a pessoa diz se o resto está ok ou não está ok. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "não está ok", a próxima versão volta a cobrar.
+- **O que não comentei**: no fim do item, depois do texto complementar, a pessoa diz se o resto está ok ou não está ok. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "está ok", o ok vale: a sua resposta e a próxima versão, com os ajustes, não cobram de novo, nem com `--pede-ok`. Se você mudou algo além do que ela comentou, avise e rode `pedir-ok ID`. Com "não está ok", a próxima versão volta a cobrar.
 - **Editar e reenviar**: a pessoa pode corrigir o que já enviou. Se a conversa ainda não leu, o texto só é trocado. Se já leu, chega como `CORREÇÃO, vale só este texto: ... (substitui: "...")`: siga o novo e desfaça o que veio do antigo.
 - **Ver depois** (ícone de relógio) é lembrete da pessoa: deixa o item cinza, continua esperando e a conversa não é avisada.
 - No clique normal, a imagem cresce de leve com o mouse em cima e abre maior no clique. Publique a imagem em tamanho bom.
