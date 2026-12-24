@@ -13,9 +13,9 @@
   python hub.py consulta ID [ID ...]                bloco que já foi superado: vai para o fim, como "Só consulta"
   python hub.py apagar ID [ID ...]                  tira o bloco da página (vai para dados/.lixo)
   python hub.py servir                              só a página
-  python hub.py atualizar                           busca a versão nova agora (sozinho, o hub já confere de hora em hora)
+  python hub.py atualizar                           instala a versão nova. O hub só avisa que ela existe, nunca troca sozinho
 """
-import sys,os,json,re,time,math,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
+import sys,os,json,re,time,socket,math,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
 os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
@@ -122,6 +122,7 @@ def publicar(a):
         else:
             s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
         open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
+        if re.search(r'<script|(?:src="|url\(["\']?)https?://',s): print('AVISO: a página tem script ou imagem de internet, que não aparecem no hub. Salve a imagem ao lado do HTML e publique de novo com --trocar.')
         # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
         ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or not recusou(ant))
         extra=dict(pede=True) if a.pede_ok or(troca_v and ant.get('pede')) else dict(nov=True) if ja and not opcoes(i,n) else {}
@@ -399,12 +400,20 @@ def atualizar(a=None):
         os.makedirs(os.path.dirname(f),exist_ok=True); open(f+'.tmp','wb').write(c); os.replace(f+'.tmp',f); mudou.append(n)
     open(va,'w').write(sha)
     if a: print('atualizado: '+(', '.join(mudou) or 'nada mudou nos arquivos'))
+NOVA=dict(sha='')
+def instalada():
+    try: return open(os.path.join(AQUI,'.versao')).read().strip()
+    except OSError: return ''
+def ha_nova():
+    """Só pergunta ao GitHub qual é a versão mais nova. Instalar é com a pessoa: python hub.py atualizar."""
+    if instalada(): NOVA['sha']=baixa(f'https://api.github.com/repos/{REPO}/commits/main',Accept='application/vnd.github.sha').decode().strip()
+def tem_nova(): i=instalada(); return bool(i and re.fullmatch(r'[0-9a-f]{40}',NOVA['sha']) and NOVA['sha']!=i)
 def vigia(srv):
     eu=os.path.abspath(__file__); m=os.path.getmtime(eu); k=0
     while True:
         time.sleep(5)
         if k%720==0 and not os.environ.get('HUB_SEM_ATUALIZAR'):  # ao abrir e de hora em hora
-            try: atualizar()
+            try: ha_nova()
             except Exception: pass
         k+=1
         try: mudou=os.path.getmtime(eu)!=m
@@ -481,16 +490,20 @@ def acao(p,q):
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
         grava(b); return b
+# a página de uma análise só mostra: não roda script nem fala com fora, nem aberta direto no navegador
+ISOLA="sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
 class H(BaseHTTPRequestHandler):
     def log_message(s,*a): pass
-    def sai(s,c,corpo,tipo='application/json; charset=utf-8'):
+    def sai(s,c,corpo,tipo='application/json; charset=utf-8',protege=False):
         if not isinstance(corpo,bytes): corpo=(corpo if isinstance(corpo,str) else json.dumps(corpo,ensure_ascii=False)).encode('utf8')
-        s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff'); s.end_headers(); s.wfile.write(corpo)
+        s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff')
+        s.send_header('Content-Security-Policy',ISOLA if protege else "frame-ancestors 'self'"); s.send_header('X-Frame-Options','SAMEORIGIN')  # nenhum outro site mostra o hub dentro dele
+        s.end_headers(); s.wfile.write(corpo)
     def host(s): return s.headers.get('Host') in(f'localhost:{PORTA}',f'127.0.0.1:{PORTA}')
-    def arquivo(s,raiz,rel):
+    def arquivo(s,raiz,rel,protege=False):
         f=os.path.realpath(os.path.join(raiz,*up.unquote(rel).split('/'))); r=os.path.realpath(raiz)
         if os.path.commonpath([f,r])!=r or not os.path.isfile(f): return s.sai(404,'{}')
-        t=mimetypes.guess_type(f)[0] or 'application/octet-stream'; s.sai(200,open(f,'rb').read(),t+('; charset=utf-8' if t=='text/html' else ''))
+        t=mimetypes.guess_type(f)[0] or 'application/octet-stream'; s.sai(200,open(f,'rb').read(),t+('; charset=utf-8' if t=='text/html' else ''),protege)
     def do_GET(s):
         if not s.host(): return s.sai(403,'{}')
         p=s.path.split('?')[0]
@@ -499,13 +512,13 @@ class H(BaseHTTPRequestHandler):
         if p=='/api/tudo':
             for i in up.parse_qs(up.urlparse(s.path).query).get('aberto',[''])[0].split(',')[:30]:
                 if re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) and os.path.exists(arq(i)): open(os.path.join(DADOS,'.aberto-'+i),'w').close()
-            B=todos(); return s.sai(200,dict(app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
+            B=todos(); return s.sai(200,dict(pasta=AQUI.replace(os.sep,'/'),nova=tem_nova(),app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
         if p=='/api/espaco': return s.sai(200,espaco())
         if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
         if p.startswith('/desenho/'):
             try: return s.sai(200,camada(p[9:],up.parse_qs(up.urlparse(s.path).query)),'text/html; charset=utf-8')
             except (KeyError,ValueError): return s.sai(404,'{}')
-        if p.startswith('/b/') and not p.endswith('.json'): return s.arquivo(DADOS,p[3:])
+        if p.startswith('/b/') and not p.endswith('.json'): return s.arquivo(DADOS,p[3:],True)
         s.sai(404,'{}')
     def do_POST(s):
         # só a própria página pode gravar
@@ -518,10 +531,33 @@ class H(BaseHTTPRequestHandler):
 def no_ar():
     try: return b'revisoes' in ur.urlopen(f'http://127.0.0.1:{PORTA}/vivo',timeout=2).read()
     except Exception: return False
+class Servidor(ThreadingHTTPServer):
+    allow_reuse_address=os.name!='nt'  # no Windows, reusar deixaria outro programa abrir a mesma porta
+    def server_bind(s):
+        if os.name=='nt': s.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+def sobe():
+    fim=time.time()+10
+    while True:  # ao trocar de versão, a porta leva um instante para soltar
+        try: return Servidor(('127.0.0.1',PORTA),H)
+        except OSError:
+            if no_ar() or time.time()>fim: return None
+            time.sleep(.25)
+def endereco():
+    """Diz onde o hub está neste computador, para outro programa (como o aplicativo do Board) achar e abrir o mesmo hub."""
+    d=os.environ.get('HUB_ENDERECO') or(os.path.join(os.path.expanduser('~'),'.board') if PORTA==4747 else '')
+    if not d: return
+    try:
+        os.makedirs(d,exist_ok=True); f=os.path.join(d,'hub.json')
+        with open(f+'.tmp','w',encoding='utf8') as x: json.dump(dict(pasta=AQUI,python=sys.executable,porta=PORTA),x,ensure_ascii=False)
+        os.replace(f+'.tmp',f)
+    except OSError: pass
 def servir(a=None):
     if no_ar(): return print('já está no ar',URL)
     if sys.stdout: print(URL,flush=True)
-    srv=ThreadingHTTPServer(('127.0.0.1',PORTA),H); srv.troca=False; threading.Thread(target=vigia,args=(srv,),daemon=True).start(); srv.serve_forever()
+    srv=sobe()
+    if not srv: return print('já está no ar' if no_ar() else f'a porta {PORTA} está com outro programa',URL)
+    endereco(); srv.troca=False; threading.Thread(target=vigia,args=(srv,),daemon=True).start(); srv.serve_forever()
     with Trava(): srv.server_close()
     if srv.troca: abre_servidor()  # o código mudou: sobe de novo com o novo
 def abre_servidor():

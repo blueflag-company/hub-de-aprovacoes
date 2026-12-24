@@ -11,7 +11,7 @@ Cole isto em uma conversa do Claude Code:
 Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 
 - **Seus dados ficam com você.** Análises e comentários são gravados só na pasta `dados`, no seu computador. O hub não envia nada para fora, só baixa a versão nova.
-- **Atualização automática.** Com a página no ar, o hub confere este repositório de hora em hora e troca os próprios arquivos. A versão de antes fica em `anterior`.
+- **Atualização com o seu ok.** De hora em hora o hub só confere se há versão nova e avisa na página inicial. Quem instala é você, com `python hub.py atualizar` ou colando no Claude o pedido que aparece ali. A versão de antes fica em `anterior`.
 - **Mudança no hub.** Não edite a sua cópia, porque a próxima atualização troca os arquivos. Abra um pull request aqui: depois de aprovado, chega para todo mundo.
 
 ---
