@@ -1,0 +1,50 @@
+# Hub de Aprovações
+
+Página da BLUEFLAG que roda no seu computador, em http://localhost:4747. O Claude publica ali uma análise ou entrega grande, você clica no ponto que quer comentar, marca as opções que aprova e aperta **Enviar**. A conversa recebe tudo de uma vez, em texto.
+
+## Instalar
+
+Cole isto em uma conversa do Claude Code:
+
+> Instale o Hub de Aprovações da BLUEFLAG no meu computador, seguindo o README de https://github.com/blueflag-company/hub-de-aprovacoes. No fim, publique o modelo como exemplo e me mande o link da página.
+
+Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
+
+- **Seus dados ficam com você.** Análises e comentários são gravados só na pasta `dados`, no seu computador. O hub não envia nada para fora, só baixa a versão nova.
+- **Atualização automática.** Com a página no ar, o hub confere este repositório de hora em hora e troca os próprios arquivos. A versão de antes fica em `anterior`.
+- **Mudança no hub.** Não edite a sua cópia, porque a próxima atualização troca os arquivos. Abra um pull request aqui: depois de aprovado, chega para todo mundo.
+
+---
+
+## Para o Claude: instalação
+
+1. Pasta de instalação: `.claude/hub-de-aprovacoes`, dentro da pasta do usuário. Se já existir com `hub.py`, só rode `python hub.py atualizar`.
+2. Baixe https://github.com/blueflag-company/hub-de-aprovacoes/archive/refs/heads/main.zip e coloque o conteúdo direto nessa pasta, sem a subpasta do zip. No Mac, use `python3` no lugar de `python`.
+3. Rode `python hub.py atualizar` e depois `python hub.py publicar --pasta "EXEMPLO" --chat "EXEMPLO" --titulo "Modelo de análise" modelo.html`. O comando sobe a página e devolve o link: abra ou mande para a pessoa.
+4. Mostre à pessoa esta linha e, com o ok dela, acrescente ao `CLAUDE.md` da pasta `.claude` do usuário, para todas as conversas saberem usar:
+
+   `- Análise ou entrega grande, que eu precise comentar em vários pontos, vai para o Hub de Aprovações (http://localhost:4747). Como usar: README.md em .claude/hub-de-aprovacoes, na minha pasta de usuário.`
+
+5. Quando a pessoa terminar de ver o exemplo, tire com `python hub.py apagar ID`.
+
+## Para o Claude: uso
+
+`python hub.py -h` traz todos os comandos.
+
+1. Copie `modelo.html`, troque o conteúdo e apague as seções que não usar. **O visual é sempre o do modelo**: todas as classes estão em `fixo/analise.css`. Não crie estilo, cor, fonte ou layout novo.
+2. `publicar --pasta "CLIENTE / PROJETO" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" pagina.html`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova.
+3. `esperar --chat "NOME DA CONVERSA"` em segundo plano. Termina quando a pessoa aperta Enviar e traz os comentários de todos os blocos da conversa.
+4. `responder ID "1=o que foi feito" "geral=..."` e, se algo mudou, publique a versão nova.
+
+Regras:
+
+- Um bloco por análise. Pergunta simples ou uma prévia só continua no chat.
+- `data-ref="Seção > Item"` em cada trecho, para saber onde o comentário caiu.
+- Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
+- Correção só visual: `--trocar`, que mantém a versão e o horário. Bloco superado: `consulta ID`.
+- Cada conversa só publica, troca ou apaga os próprios blocos.
+- Envio, exclusão e publicação continuam pedindo o ok da pessoa no chat.
+
+## Créditos
+
+Fonte DM Sans, sob a SIL Open Font License (`fixo/DMSans-OFL.txt`). O logo e a marca BLUEFLAG são da BLUEFLAG.

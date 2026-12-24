@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf8">
+<title>Modelo de análise</title>
+<!-- Copie este arquivo, troque o conteúdo e apague as seções que não usar. O visual vem todo do analise.css: não crie estilo novo.
+     data-ref em cada trecho diz à conversa onde o comentário caiu. -->
+<link rel="stylesheet" href="/fixo/analise.css">
+
+<header data-ref="Abertura">
+  <h1>Três títulos para a campanha de exemplo</h1>
+  <p class="sub">Uma ou duas frases: o que precisa ser decidido e o que muda depois da escolha.</p>
+  <span class="bt" data-todos>Marcar todas as recomendadas</span>
+</header>
+
+<!-- Opções lado a lado -->
+<section class="r">
+  <h2 data-ref="Título">Título principal</h2>
+  <p class="sub" data-ref="Título > Contexto">Escolha uma. O texto escolhido entra em todos os formatos.</p>
+  <div class="grade">
+    <div class="c" data-ref="Título > Opção A"><h3>Seu café, do seu jeito</h3><p>Direto e curto. Cabe em uma linha em todos os formatos.</p><div class="fim"></div><div class="op" data-grupo="Título" data-op="A" data-rec>Opção A<small>Recomendada</small></div></div>
+    <div class="c" data-ref="Título > Opção B"><h3>O café que combina com a sua manhã</h3><p>Mais próximo, com duas linhas no formato vertical.</p><div class="fim"></div><div class="op" data-grupo="Título" data-op="B">Opção B</div></div>
+    <div class="c" data-ref="Título > Opção C"><h3>Comece por um bom café</h3><p>Convite simples, funciona sem o nome do produto.</p><div class="fim"></div><div class="op" data-grupo="Título" data-op="C">Opção C</div></div>
+  </div>
+</section>
+
+<!-- Imagem de um lado, problema e escolha do outro. Com duas imagens, use class="v duas" -->
+<section class="r">
+  <h2 data-ref="Arte">Ajuste na arte</h2>
+  <div class="lado">
+    <div class="v duas">
+      <figure data-ref="Arte > Hoje"><figcaption>Hoje</figcaption><img alt="Exemplo da arte de hoje" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'%3E%3Crect width='400' height='500' fill='%23EBEBEB'/%3E%3Ccircle cx='200' cy='320' r='90' fill='%23212833'/%3E%3Crect x='110' y='90' width='180' height='18' fill='%23212833'/%3E%3C/svg%3E"></figure>
+      <figure data-ref="Arte > Proposta"><figcaption>Proposta</figcaption><img alt="Exemplo da proposta" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'%3E%3Crect width='400' height='500' fill='%23EBEBEB'/%3E%3Ccircle cx='200' cy='320' r='120' fill='%231461ED'/%3E%3Crect x='50' y='80' width='300' height='32' fill='%23212833'/%3E%3C/svg%3E"></figure>
+    </div>
+    <div class="texto" data-ref="Arte > Texto">
+      <p class="onde">Formato vertical</p>
+      <h3>O título está pequeno para o celular</h3>
+      <p>A proposta aumenta o título e o produto, sem mudar a composição.</p>
+      <div class="ops">
+        <div class="op" data-grupo="Arte" data-op="Usar a proposta" data-rec>Usar a proposta<small>Recomendada</small></div>
+        <div class="op" data-grupo="Arte" data-op="Manter como está">Manter como está</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Lista para conferir -->
+<section class="r">
+  <h2 data-ref="Entrega">O que será entregue</h2>
+  <table>
+    <tr><th>Peça</th><th>Formato</th><th>Observação</th></tr>
+    <tr data-ref="Entrega > Vertical"><td><b>Vertical</b></td><td>1080 x 1920</td><td>Título em duas linhas</td></tr>
+    <tr data-ref="Entrega > Quadrado"><td><b>Quadrado</b></td><td>1080 x 1080</td><td>Imagem de um lado, texto do outro</td></tr>
+  </table>
+</section>
+</html>

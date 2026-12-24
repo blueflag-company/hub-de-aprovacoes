@@ -1,0 +1,48 @@
+/* Visual padrão das análises do Hub de Aprovações. Toda análise usa este arquivo: <link rel="stylesheet" href="/fixo/analise.css">
+   Cores: #1461ED, #212833, #FFFFFF, #EBEBEB. Sem sombra, sem degradê. A página tem sempre 1800 px de largura e o hub ajusta à tela. */
+@font-face{font-family:DM;src:url(/fixo/DMSans-Regular.ttf)}
+@font-face{font-family:DM;font-weight:500;src:url(/fixo/DMSans-Medium.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1800px;background:#EBEBEB;color:#212833;font:400 25px/1.45 DM,sans-serif;padding:110px 150px 170px;-webkit-font-smoothing:antialiased}
+h1{font-size:60px;line-height:1.12;font-weight:400;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:48px;line-height:1.15;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:32px;line-height:1.25;font-weight:500;letter-spacing:-.01em;text-wrap:balance}
+b{font-weight:500}
+p{text-wrap:pretty}
+.sub{max-width:980px;margin-top:26px}
+/* seção */
+.r{margin-top:190px}
+.r>.sub{margin-top:18px}
+/* imagem de um lado, texto e escolhas do outro */
+.lado{display:grid;grid-template-columns:780px minmax(0,1fr);gap:80px;align-items:start;margin-top:70px}
+.lado+.lado{margin-top:120px}
+.lado .texto p{margin-top:18px}
+.lado .texto .onde{font-size:20px;line-height:1.3;margin:0 0 14px}
+/* quadro branco com uma imagem, ou duas (classe "duas") */
+.v{background:#fff;border-radius:10px;padding:40px;display:grid;gap:36px 32px}
+.v.duas{grid-template-columns:1fr 1fr}
+figure{min-width:0}
+figcaption{font-size:20px;line-height:1.3;margin-bottom:14px}
+img{display:block;max-width:100%;height:auto;border-radius:6px}
+/* cartões lado a lado */
+.grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:70px}
+.grade.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grade.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.c{background:#fff;border-radius:10px;padding:40px;display:flex;flex-direction:column}
+.c p{margin-top:18px}
+.c .fim{flex:1;min-height:36px}
+/* caixinha de escolha */
+.ops{display:grid;gap:12px;margin-top:36px}
+.op{background:#fff;border-radius:10px;display:flex;align-items:center;gap:20px;padding:20px 24px;font-size:23px;line-height:1.35;font-weight:500;transition:background .25s,color .25s;text-wrap:balance}
+.c .op{border:2px solid #1461ED;padding:16px 20px}
+.op::before{content:"";flex:none;width:32px;height:32px;border:2px solid #1461ED;border-radius:8px;background:#fff}
+.op.on{background:#1461ED;color:#fff}
+.op.on::before{border-color:#fff;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M6 14.5l5.5 5.5L22 9' fill='none' stroke='%231461ED' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/26px no-repeat}
+.op small{font-size:20px;font-weight:400;margin-left:auto;padding-left:16px;white-space:nowrap}
+/* botão que marca todas as recomendadas */
+.bt{display:inline-block;margin-top:40px;border:2px solid #1461ED;color:#1461ED;border-radius:40px;font-size:23px;font-weight:500;line-height:1.2;padding:18px 34px}
+/* tabela simples */
+table{width:100%;margin-top:70px;border-collapse:separate;border-spacing:0;background:#fff;border-radius:10px;padding:20px 40px}
+th,td{text-align:left;vertical-align:top;padding:24px 32px 24px 0;font-weight:400}
+th{font-size:20px}
+td{border-top:2px solid #EBEBEB}

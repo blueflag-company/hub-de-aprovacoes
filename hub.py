@@ -1,0 +1,260 @@
+"""Hub de Aprovações: página local (http://localhost:4747) onde a pessoa comenta análises grandes com pinos, e a conversa recebe só o texto.
+
+  python hub.py publicar --pasta "CLIENTE / CAMPANHAS" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" pagina.html [imagem.jpg ...]
+        mesmo título no mesmo chat = versão nova. Devolve o id do bloco. Visual pronto: copiar modelo.html e trocar o conteúdo.
+        No HTML, data-ref="Linha > Coluna" em cada trecho: é o que diz à conversa onde está o comentário.
+        Caixinha para aprovar: data-grupo="Produto" data-op="OPÇÃO" no elemento (uma por grupo; data-rec na recomendada). A página põe a classe "on" na
+        marcada. Elemento com data-todos marca todas as recomendadas. As escolhas chegam junto do "geral".
+  python hub.py esperar --chat "NOME DA CONVERSA"   rodar em segundo plano: termina quando a pessoa aperta "Enviar", com os comentários de todos os blocos
+  python hub.py ler --chat "..." [--tudo]           o que ainda não foi lido
+  python hub.py responder ID "1=feito, troquei" "geral=ok"
+  python hub.py consulta ID [ID ...]                bloco que já foi superado: vai para o fim, como "Só consulta"
+  python hub.py apagar ID [ID ...]                  tira o bloco da página (vai para dados/.lixo)
+  python hub.py servir                              só a página
+  python hub.py atualizar                           busca a versão nova agora (sozinho, o hub já confere de hora em hora)
+"""
+import sys,os,json,re,time,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
+from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
+os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
+REPO='blueflag-company/hub-de-aprovacoes'
+agora=lambda:time.strftime('%Y-%m-%d %H:%M')
+slug=lambda t:re.sub(r'[^a-z0-9]+','-',unicodedata.normalize('NFKD',t).encode('ascii','ignore').decode().lower()).strip('-')[:60]
+class Trava:
+    def __enter__(s):
+        s.c=os.path.join(DADOS,'.trava')
+        for _ in range(200):
+            try: os.close(os.open(s.c,os.O_CREAT|os.O_EXCL)); return
+            except (FileExistsError,PermissionError):
+                try:
+                    if time.time()-os.path.getmtime(s.c)>10: os.remove(s.c)
+                except OSError: pass
+                time.sleep(.05)
+        raise RuntimeError('dados ocupados')
+    def __exit__(s,*a): os.remove(s.c)
+arq=lambda i:os.path.join(DADOS,i,'bloco.json')
+def le(i):
+    if not re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) or not os.path.exists(arq(i)): raise KeyError(i)
+    return json.load(open(arq(i),encoding='utf8'))
+def grava(b):
+    t=arq(b['id'])+'.tmp'; json.dump(b,open(t,'w',encoding='utf8'),ensure_ascii=False,indent=1); os.replace(t,arq(b['id']))
+def todos():
+    r=[]
+    for i in os.listdir(DADOS):
+        if os.path.exists(arq(i)): r.append(le(i))
+    return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
+def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
+escuta=lambda chat_id:os.path.join(DADOS,'.escuta-'+chat_id)
+def ouvindo(chat_id):
+    try: return time.time()-os.path.getmtime(escuta(chat_id))<15
+    except OSError: return False
+
+# ---------- conversa ----------
+def publicar(a):
+    chat=slug(a.chat); i=f'{chat}__{slug(a.titulo)}'; d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
+    with Trava():
+        b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
+        troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens'])
+        n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); os.makedirs(v,exist_ok=True); usados={}
+        def copia(o):
+            if o not in usados: usados[o]=f'{len(usados)+1}{os.path.splitext(o)[1].lower()}'; shutil.copy(o,os.path.join(v,usados[o]))
+            return usados[o]
+        h=[x for x in a.arquivos if x.lower().endswith(('.html','.htm'))]
+        if h:
+            s=open(h[0],encoding='utf8').read(); base=os.path.dirname(os.path.abspath(h[0]))
+            def troca(m):
+                u=m[2]
+                if re.match(r'(data|https?|#)',u): return m[0]
+                c=up.unquote(re.sub(r'^file:///','',u)); c=c if os.path.isabs(c) else os.path.join(base,c)
+                return m[1]+copia(c)+m[3] if os.path.exists(c) else m[0]
+            s=re.sub(r'(\bsrc=")([^"]+)(")',troca,s); s=re.sub(r'(url\(["\']?)([^"\')]+)(["\']?\))',troca,s)
+        else:
+            s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
+        open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
+        velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()))]; b['estado']=b['estado'] if troca_v else 'usuario'
+        if not troca_v: b['marcas']={}; b['marcas_env']={}
+        grava(b)
+    garantir(); print(i,f'v{n}',f'{URL}/#{chat}/{i}')
+def novos(bs,tudo=False):
+    o=[]
+    for b in bs:
+        I=[x for x in b['itens'] if tudo or x['estado']=='enviado']; G=[x for x in b['geral'] if tudo or x['estado']=='enviado']
+        if not I and not G and not (b['estado']=='enviado' and not tudo): continue
+        o.append(f"## {b['id']} v{len(b['versoes'])}")
+        for x in I: o.append(f"{x['n']} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
+        for x in G: o.append(f"geral: {x['texto']}")
+        if not I and not G: o.append('sem comentários, só marcou como pronto')
+    return '\n'.join(o)
+def marca_lido(chat):
+    for b in do_chat(chat):
+        if b['estado']=='enviado' or any(x['estado']=='enviado' for x in b['itens']+b['geral']):
+            for x in b['itens']+b['geral']:
+                if x['estado']=='enviado': x['estado']='lido'
+            b['estado']='lido'; grava(b)
+def ler(a):
+    with Trava():
+        t=novos(do_chat(a.chat),a.tudo)
+        if not a.tudo: marca_lido(a.chat)
+    print(t or 'nada novo')
+def esperar(a):
+    c=slug(a.chat); e=escuta(c); k=0
+    try:
+        while True:
+            open(e,'w').close()
+            if k%15==0: garantir()
+            k+=1
+            with Trava():
+                p=any(b['estado']=='enviado' for b in do_chat(a.chat))
+                if p: t=novos(do_chat(a.chat)); marca_lido(a.chat)
+            if p: print(t); return
+            time.sleep(2)
+    finally:
+        try: os.remove(e)
+        except OSError: pass
+def responder(a):
+    with Trava():
+        b=le(a.id)
+        for r in a.respostas:
+            n,t=r.split('=',1)
+            if n.strip()=='geral':
+                if b['geral']: b['geral'][-1].update(resposta=t.strip(),estado='feito')
+            else:
+                x=[x for x in b['itens'] if x['n']==int(n)]
+                if not x: print('não existe:',n); continue
+                x[0].update(resposta=t.strip(),estado='feito')
+        if not any(x['estado'] in('enviado','lido') for x in b['itens']+b['geral']): b['estado']='usuario'
+        grava(b)
+    print('ok')
+
+def consulta(a):
+    with Trava():
+        for i in a.ids: b=le(i); b['estado']='consulta'; grava(b)
+    print('ok')
+def apagar(a):
+    with Trava():
+        for i in a.ids: le(i); os.makedirs(os.path.join(DADOS,'.lixo'),exist_ok=True); shutil.move(os.path.join(DADOS,i),os.path.join(DADOS,'.lixo',f'{i}-{int(time.time())}'))
+    print('ok')
+
+# ---------- atualização ----------
+def baixa(u,**h):
+    try: return ur.urlopen(ur.Request(u,headers={'User-Agent':'hub-de-aprovacoes',**h}),timeout=20).read()
+    except Exception:  # Python sem certificados (comum no Mac): tenta pelo curl
+        r=subprocess.run(['curl','-fsSL','-m','30','-A','hub-de-aprovacoes',*[x for k,v in h.items() for x in('-H',f'{k}: {v}')],u],capture_output=True,creationflags=0x08000000 if os.name=='nt' else 0)
+        if r.returncode: raise RuntimeError('sem acesso ao GitHub')
+        return r.stdout
+nosso=lambda n:n in('hub.py','app.html','modelo.html','README.md') or re.fullmatch(r'fixo/[\w.-]+',n)
+def atualizar(a=None):
+    """Troca os arquivos do hub pela versão principal do GitHub. Nunca toca em dados/. A versão de antes fica em anterior/."""
+    va=os.path.join(AQUI,'.versao'); tem=open(va).read().strip() if os.path.exists(va) else ''
+    sha=baixa(f'https://api.github.com/repos/{REPO}/commits/main',Accept='application/vnd.github.sha').decode().strip()
+    if not re.fullmatch(r'[0-9a-f]{40}',sha): raise RuntimeError('resposta estranha do GitHub')
+    if sha==tem:
+        if a: print('já está na versão mais nova')
+        return
+    z=zipfile.ZipFile(io.BytesIO(baixa(f'https://codeload.github.com/{REPO}/zip/{sha}'))); novo={}
+    for i in z.infolist():
+        n=i.filename.split('/',1)[-1]
+        if not i.is_dir() and nosso(n): novo[n]=z.read(i)
+    if not {'hub.py','app.html','fixo/logo.png'}<=set(novo): raise RuntimeError('versão nova incompleta')
+    with tempfile.TemporaryDirectory() as t:  # só entra se o código novo abrir
+        open(os.path.join(t,'hub.py'),'wb').write(novo['hub.py'])
+        if subprocess.run([sys.executable,os.path.join(t,'hub.py'),'-h'],capture_output=True,timeout=30,creationflags=0x08000000 if os.name=='nt' else 0).returncode: raise RuntimeError('versão nova com erro, fica a atual')
+    mudou=[]
+    for n,c in sorted(novo.items(),key=lambda x:x[0]=='hub.py'):
+        f=os.path.join(AQUI,*n.split('/'))
+        if os.path.exists(f):
+            if open(f,'rb').read()==c: continue
+            k=os.path.join(AQUI,'anterior',*n.split('/')); os.makedirs(os.path.dirname(k),exist_ok=True); shutil.copy2(f,k)
+        os.makedirs(os.path.dirname(f),exist_ok=True); open(f+'.tmp','wb').write(c); os.replace(f+'.tmp',f); mudou.append(n)
+    open(va,'w').write(sha)
+    if a: print('atualizado: '+(', '.join(mudou) or 'nada mudou nos arquivos'))
+def vigia(srv):
+    eu=os.path.abspath(__file__); m=os.path.getmtime(eu); k=0
+    while True:
+        time.sleep(5)
+        if k%720==0 and not os.environ.get('HUB_SEM_ATUALIZAR'):  # ao abrir e de hora em hora
+            try: atualizar()
+            except Exception: pass
+        k+=1
+        try: mudou=os.path.getmtime(eu)!=m
+        except OSError: continue
+        if mudou: srv.troca=True; srv.shutdown(); return
+
+# ---------- página ----------
+def acao(p,q):
+    with Trava():
+        b=le(q['id'])
+        if p=='pino':
+            t=str(q['texto']).strip()[:4000]
+            if q.get('n'):
+                x=[x for x in b['itens'] if x['n']==q['n'] and x['estado']=='rascunho'][0]; x['texto']=t
+            else:
+                b['itens'].append(dict(n=b['prox'],v=len(b['versoes']),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
+        elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
+        elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
+        elif p=='marca': b['marcas']={str(k)[:120]:str(v)[:120] for k,v in list(dict(q['marcas']).items())[:200] if v}
+        elif p=='enviar':
+            if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
+            for x in b['itens']:
+                if x['estado']=='rascunho': x['estado']='enviado'
+            t=b['rascunho'].strip(); m=b.get('marcas',{})
+            if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
+            if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
+            b['rascunho']=''; b['estado']='enviado'
+        else: raise KeyError(p)
+        grava(b); return b
+class H(BaseHTTPRequestHandler):
+    def log_message(s,*a): pass
+    def sai(s,c,corpo,tipo='application/json; charset=utf-8'):
+        if not isinstance(corpo,bytes): corpo=(corpo if isinstance(corpo,str) else json.dumps(corpo,ensure_ascii=False)).encode('utf8')
+        s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff'); s.end_headers(); s.wfile.write(corpo)
+    def host(s): return s.headers.get('Host') in(f'localhost:{PORTA}',f'127.0.0.1:{PORTA}')
+    def arquivo(s,raiz,rel):
+        f=os.path.realpath(os.path.join(raiz,*up.unquote(rel).split('/'))); r=os.path.realpath(raiz)
+        if os.path.commonpath([f,r])!=r or not os.path.isfile(f): return s.sai(404,'{}')
+        t=mimetypes.guess_type(f)[0] or 'application/octet-stream'; s.sai(200,open(f,'rb').read(),t+('; charset=utf-8' if t=='text/html' else ''))
+    def do_GET(s):
+        if not s.host(): return s.sai(403,'{}')
+        p=s.path.split('?')[0]
+        if p=='/': return s.arquivo(AQUI,'app.html')
+        if p=='/vivo': return s.sai(200,'"revisoes"')
+        if p=='/api/tudo':
+            B=todos(); return s.sai(200,dict(app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
+        if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
+        if p.startswith('/b/') and not p.endswith('.json'): return s.arquivo(DADOS,p[3:])
+        s.sai(404,'{}')
+    def do_POST(s):
+        # só a própria página pode gravar
+        if not s.host() or s.headers.get('Origin') not in(URL,f'http://127.0.0.1:{PORTA}') or 'json' not in s.headers.get('Content-Type',''): return s.sai(403,'{}')
+        try: s.sai(200,acao(s.path.replace('/api/',''),json.loads(s.rfile.read(min(int(s.headers['Content-Length']),200000)))))
+        except (KeyError,IndexError,ValueError,TypeError) as e: s.sai(400,dict(erro=str(e)))
+def no_ar():
+    try: return b'revisoes' in ur.urlopen(f'http://127.0.0.1:{PORTA}/vivo',timeout=2).read()
+    except Exception: return False
+def servir(a=None):
+    if no_ar(): return print('já está no ar',URL)
+    if sys.stdout: print(URL,flush=True)
+    srv=ThreadingHTTPServer(('127.0.0.1',PORTA),H); srv.troca=False; threading.Thread(target=vigia,args=(srv,),daemon=True).start(); srv.serve_forever()
+    with Trava(): srv.server_close()
+    if srv.troca: abre_servidor()  # o código mudou: sobe de novo com o novo
+def abre_servidor():
+    solto=dict(creationflags=0x00000008|0x00000200) if os.name=='nt' else dict(start_new_session=True)
+    subprocess.Popen([sys.executable,os.path.abspath(__file__),'servir'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True,cwd=AQUI,**solto)
+def garantir():
+    if no_ar(): return
+    abre_servidor()
+    for _ in range(20):
+        time.sleep(.25)
+        if no_ar(): return
+    print('AVISO: a página não subiu')
+if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf8'); P=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); S=P.add_subparsers(dest='c',required=True)
+    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.set_defaults(f=publicar)
+    x=S.add_parser('esperar'); x.add_argument('--chat',required=True); x.set_defaults(f=esperar)
+    x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
+    x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)
+    x=S.add_parser('consulta'); x.add_argument('ids',nargs='+'); x.set_defaults(f=consulta)
+    x=S.add_parser('apagar'); x.add_argument('ids',nargs='+'); x.set_defaults(f=apagar)
+    x=S.add_parser('atualizar'); x.set_defaults(f=atualizar)
+    x=S.add_parser('servir'); x.set_defaults(f=servir)
+    a=P.parse_args(); a.f(a)
