@@ -36,8 +36,8 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 3. `esperar --chat "NOME DA CONVERSA"` em segundo plano. Termina quando a pessoa aperta Enviar e traz os comentários de todos os blocos da conversa.
    Cada comentário vem em uma linha: `número [onde | "trecho clicado"] texto`. Em imagem, o trecho é a posição do clique: `imagem x35% y62%` (x da esquerda, y do topo). Leia por aqui, sem abrir a página no navegador.
    Se a pessoa riscou o layout, vem também `desenho N [onde] imagem.png`, o layout com o desenho por cima. **Abra cada imagem** antes de responder (a da página inteira, só se precisar), com `"desenho=..."`.
-4. `responder ID "1=o que foi feito" "geral=..."` e, se algo mudou, publique a versão nova.
-5. **Dúvida ou decisão nova vai em um item novo**, com outro `--titulo` e só o que falta decidir. Nunca volte ao item que a pessoa já respondeu, nem repita o que ela já aprovou ou escolheu. O hub recusa essa publicação; `--mesmo-item` é só para peça refeita que ela precisa aprovar inteira de novo.
+4. **Antes de responder ou publicar, leia tudo o que a pessoa enviou, e deixe o `esperar` rodando de novo em seguida**: ela pode comentar depois de aprovar. O hub avisa quando há algo não lido. Depois, `responder ID "1=o que foi feito" "geral=..."` e, se algo mudou, publique a versão nova.
+5. **Dúvida ou decisão nova vai em um item novo**, com outro `--titulo` e só o que falta decidir. Nunca volte ao item que a pessoa já respondeu, nem repita o que ela já aprovou ou escolheu. O hub recusa essa publicação, a página idêntica à anterior e o `pedir-ok` de algo já respondido; `--mesmo-item` é só para peça refeita que ela precisa aprovar inteira de novo.
 
 Regras:
 

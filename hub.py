@@ -107,11 +107,26 @@ def ouvindo(chat_id):
     try: return time.time()-os.path.getmtime(escuta(chat_id))<15
     except OSError: return False
 
+def iguais(i,a,b):
+    """As duas versões mostram exatamente a mesma coisa."""
+    p=lambda n:os.path.join(DADOS,i,f'v{n}')
+    if not os.path.isdir(p(a)): return False
+    L=sorted(os.listdir(p(a)))
+    return L==sorted(os.listdir(p(b))) and all(open(os.path.join(p(a),f),'rb').read()==open(os.path.join(p(b),f),'rb').read() for f in L)
+def nao_lido(b): return b['estado']=='enviado' or any(x['estado']=='enviado' for x in partes(b))
+NAO_LI='a pessoa enviou algo em {} que você ainda não leu. Leia primeiro: python hub.py ler --chat "{}"'
+def lembra(chat):
+    """A pessoa pode ter enviado algo que a conversa não leu, ou enviar depois que a conversa parou de esperar."""
+    L=[b['titulo'] for b in do_chat(chat) if nao_lido(b)]
+    if L: print(f'AVISO: há resposta da pessoa que você ainda não leu em: {" / ".join(L)}. Antes de seguir, rode: python hub.py ler --chat "{chat}"')
+    elif not ouvindo(slug(chat)): print(f'AVISO: esta conversa não está esperando. A pessoa ainda pode comentar, e você não ficaria sabendo. Deixe em segundo plano: python hub.py esperar --chat "{chat}"')
+
 # ---------- conversa ----------
 def publicar(a):
     chat=slug(a.chat); i=f'{chat}__{slug(a.titulo)}'; d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
     with Trava():
         b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
+        if b['versoes'] and nao_lido(b): sys.exit('NÃO PUBLIQUEI: '+NAO_LI.format(i,a.chat))
         troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
         n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); nova=not os.path.exists(v); os.makedirs(v,exist_ok=True); usados={}
         def copia(o):
@@ -132,6 +147,8 @@ def publicar(a):
         if re.search(r'<script|(?:src="|url\(["\']?)https?://',s): print('AVISO: a página tem script ou imagem de internet, que não aparecem no hub. Salve a imagem ao lado do HTML e publique de novo com --trocar.')
         # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
         ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or not recusou(ant))
+        if nova and not troca_v and ant and iguais(i,ant['n'],n):
+            shutil.rmtree(v); sys.exit(f'NÃO PUBLIQUEI: a página é idêntica à v{ant["n"]} de {i}. Sem mudança, não há o que mostrar nem aprovar de novo.')
         if nova and not troca_v and not a.mesmo_item and ant.get('env') and not b.get('espera') and resolveu(b) and(opcoes(i,n) or(a.pede_ok and not ant.get('resto_ok'))):
             shutil.rmtree(v); sys.exit(f'NÃO PUBLIQUEI: a pessoa já respondeu tudo em {i} (v{ant["n"]}), e esse item fica fechado. Dúvida ou decisão nova vai em um item novo: outro --titulo, só com o que falta decidir, sem repetir o que ela já aprovou. Versão com os ajustes pedidos entra aqui sem caixinhas já respondidas e sem --pede-ok. Só se a peça foi refeita e ela precisa aprovar tudo de novo: repita com --mesmo-item.')
         ja_deu=a.pede_ok and not troca_v and bool(ant.get('resto_ok')) and not recusou(ant)  # disse que o resto está ok: a versão com os ajustes é novidade
@@ -150,7 +167,7 @@ def publicar(a):
     garantir()
     if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
     elif extra.get('nov') and b['estado']=='usuario': print(AVISO_NOV+i)
-    print(i,f'v{n}',f'{URL}/#{chat}/{i}')
+    lembra(a.chat); print(i,f'v{n}',f'{URL}/#{chat}/{i}')
 VER={'aprovado':'APROVADO. Vale só para este item; os outros da conversa continuam esperando','reprovado':'REPROVADO. Não seguir com esta versão. O motivo está nos comentários; se não houver, pergunte no chat','observacao':'OBSERVAÇÃO. Não aprovou nem reprovou: leia o que a pessoa escreveu'}
 partes=lambda b:b['itens']+b['geral']+b.get('desenho',[])
 def quadros(b,T):
@@ -261,6 +278,7 @@ def esperar(a):
 def responder(a):
     with Trava():
         b=le(a.id)
+        if nao_lido(b): sys.exit('NÃO RESPONDI: '+NAO_LI.format(a.id,b['chat']))
         for r in a.respostas:
             n,t=r.split('=',1)
             if n.strip()=='geral':
@@ -287,10 +305,14 @@ def responder(a):
     print('ok')
     if duvida: print('AVISO: se isso é uma dúvida para a pessoa, publique em um item novo, só com a dúvida. Pergunta dentro de resposta não cobra e pode passar.')
     if nov: print(AVISO_NOV+a.id)
+    lembra(b['chat'])
 def pedir_ok(a):
     with Trava():
-        for i in a.ids: b=le(i); v=b['versoes'][-1]; [v.pop(k,None) for k in('nov','resp','resto_ok','env')]; v['pede']=True; b['estado']='usuario'; grava(b)
-    print('ok')
+        for i in a.ids:
+            b=le(i); v=b['versoes'][-1]
+            if resolveu(b): print(f'NÃO PEDI: a pessoa já respondeu tudo na v{v["n"]} de {i}, e nada mudou desde então. Se falta decidir algo, publique um item novo, só com isso.'); continue
+            for k in('nov','resp','resto_ok','env','visto'): v.pop(k,None)
+            v['pede']=True; b['estado']='usuario'; grava(b); print('ok',i)
 
 def consulta(a):
     with Trava():
