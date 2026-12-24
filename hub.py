@@ -9,12 +9,13 @@
   python hub.py ler --chat "..." [--tudo]           o que ainda não foi lido
   python hub.py responder ID "1=feito, troquei" "geral=ok"
         desenho: a pessoa também risca o layout. Chega como "desenho N [onde] imagem.png": abrir a imagem para ver o que foi marcado; a da página inteira, só se precisar. Responder com "desenho=..."
+  python hub.py pedir-ok ID [ID ...]                a versão no ar espera o ok da pessoa, mesmo sem escolha em aberto (ou publicar --pede-ok)
   python hub.py consulta ID [ID ...]                bloco que já foi superado: vai para o fim, como "Só consulta"
   python hub.py apagar ID [ID ...]                  tira o bloco da página (vai para dados/.lixo)
   python hub.py servir                              só a página
   python hub.py atualizar                           busca a versão nova agora (sozinho, o hub já confere de hora em hora)
 """
-import sys,os,json,re,time,html,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
+import sys,os,json,re,time,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
 os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
@@ -49,11 +50,23 @@ def falta_enviar(b): return any(x['estado']=='rascunho' for x in b['itens']+b.ge
 def na_tela(i):
     try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
     except OSError: return False
+def opcoes(i,n):
+    """{(grupo, opção)} das caixinhas de uma versão."""
+    o=set()
+    class P(html.parser.HTMLParser):
+        def handle_starttag(s,t,a):
+            a=dict(a)
+            if a.get('data-grupo') and a.get('data-op'): o.add((a['data-grupo'],a['data-op']))
+    P().feed(open(os.path.join(DADOS,i,f'v{n}','index.html'),encoding='utf8').read()); return o
+def sem_decisao(b):
+    """Na versão no ar não falta escolha e a conversa não pediu ok: é só novidade para ver, não cobra a pessoa."""
+    v=b['versoes'][-1]; return not v.get('pede') and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
+AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
     """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
     v=b.pop('espera'); m={}
     if guarda_marcas:
-        s=open(os.path.join(DADOS,b['id'],f"v{v['n']}",'index.html'),encoding='utf8').read(); ops={(html.unescape(g),html.unescape(o)) for t in re.findall(r'<[^>]*data-op=[^>]*>',s) for g,o in [(re.search(r'data-grupo="([^"]*)"',t),re.search(r'data-op="([^"]*)"',t))] if g and o for g,o in [(g[1],o[1])]}
+        ops=opcoes(b['id'],v['n'])
         m={g:o for g,o in b.get('marcas',{}).items() if b.get('marcas_env',{}).get(g)!=o and (g,o) in ops}
     b['versoes'].append(v); b['marcas']=m; b['marcas_env']={}
 escuta=lambda chat_id:os.path.join(DADOS,'.escuta-'+chat_id)
@@ -83,17 +96,22 @@ def publicar(a):
         else:
             s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
         open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
+        # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
+        ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta')))
+        extra=dict(pede=True) if a.pede_ok or(troca_v and ant.get('pede')) else dict(nov=True) if ja and not opcoes(i,n) else {}
+        if troca_v and ant.get('env'): extra['env']=True
         if not troca_v and b['versoes'] and (falta_enviar(b) or(b['estado']=='usuario' and na_tela(i))):  # nunca trocar a página embaixo de quem está respondendo
-            b['espera']=dict(n=n,em=agora(),c=time.time(),t=int(time.time())); grava(b); guardou=True
+            b['espera']=dict(n=n,em=agora(),c=time.time(),t=int(time.time()),**extra); grava(b); guardou=True
         else: guardou=False
         if guardou: pass
         else:
           b.pop('espera',None)
-          velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()))]; b['estado']=b['estado'] if troca_v else 'usuario'
+          velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()),**extra)]; b['estado']=b['estado'] if troca_v else 'usuario'
           if not troca_v: b['marcas']={}; b['marcas_env']={}
           grava(b)
     garantir()
     if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
+    elif extra.get('nov') and b['estado']=='usuario': print(AVISO_NOV+i)
     print(i,f'v{n}',f'{URL}/#{chat}/{i}')
 partes=lambda b:b['itens']+b['geral']+b.get('desenho',[])
 def quadros(b,T):
@@ -190,8 +208,18 @@ def responder(a):
                 x=[x for x in b['itens'] if x['n']==int(n)]
                 if not x: print('não existe:',n); continue
                 x[0].update(resposta=t.strip(),estado='feito')
-        if not any(x['estado'] in('enviado','lido') for x in partes(b)): b['estado']='usuario'
+        nov=False
+        if not any(x['estado'] in('enviado','lido') for x in partes(b)):
+            if b['estado'] in('enviado','lido'):  # a pessoa já respondeu: só volta a cobrar se ainda faltar decisão
+                nov=sem_decisao(b); b['versoes'][-1].pop('nov',None)
+                if nov: b['versoes'][-1]['nov']=True
+            b['estado']='usuario'
         grava(b)
+    print('ok')
+    if nov: print(AVISO_NOV+a.id)
+def pedir_ok(a):
+    with Trava():
+        for i in a.ids: b=le(i); v=b['versoes'][-1]; v.pop('nov',None); v['pede']=True; b['estado']='usuario'; grava(b)
     print('ok')
 
 def consulta(a):
@@ -296,7 +324,7 @@ def acao(p,q):
             t=b['rascunho'].strip(); m=b.get('marcas',{})
             if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
-            b['rascunho']=''; b['estado']='enviado'
+            b['rascunho']=''; b['estado']='enviado'; b['versoes'][-1]['env']=True
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
         grava(b); return b
@@ -351,10 +379,11 @@ def garantir():
     print('AVISO: a página não subiu')
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8'); P=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); S=P.add_subparsers(dest='c',required=True)
-    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.set_defaults(f=publicar)
+    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.set_defaults(f=publicar)
     x=S.add_parser('esperar'); x.add_argument('--chat',required=True); x.set_defaults(f=esperar)
     x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
     x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)
+    x=S.add_parser('pedir-ok'); x.add_argument('ids',nargs='+'); x.set_defaults(f=pedir_ok)
     x=S.add_parser('consulta'); x.add_argument('ids',nargs='+'); x.set_defaults(f=consulta)
     x=S.add_parser('apagar'); x.add_argument('ids',nargs='+'); x.add_argument('--mesmo-assim',action='store_true'); x.set_defaults(f=apagar)
     x=S.add_parser('atualizar'); x.set_defaults(f=atualizar)

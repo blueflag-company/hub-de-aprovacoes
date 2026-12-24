@@ -1,6 +1,6 @@
 # Hub de Aprovações
 
-Página da BLUEFLAG que roda no seu computador, em http://localhost:4747. O Claude publica ali uma análise ou entrega grande, você clica no ponto que quer comentar, desenha por cima com o botão direito, marca as opções que aprova e aperta **Enviar**. A conversa recebe tudo de uma vez, em texto.
+Página da BLUEFLAG que roda no seu computador, em http://localhost:4747. O Claude publica ali uma análise ou entrega grande, você clica no ponto que quer comentar, desenha por cima com o mouse, marca as opções que aprova e aperta **Enviar**. A conversa recebe tudo de uma vez, em texto.
 
 ## Instalar
 
@@ -44,6 +44,7 @@ Regras:
 - `data-ref="Seção > Item"` em cada trecho, para saber onde o comentário caiu.
 - Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
 - Correção só visual: `--trocar`, que mantém a versão e o horário. Bloco superado: `consulta ID`.
+- **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
 - **Nunca publique versão nova enquanto a pessoa responde.** Se acontecer, o hub guarda a versão, avisa em `AVISO` e só a põe no ar quando ela enviar ou pedir. Não publique de novo: rode `esperar`.
 - `apagar` recusa item com resposta não enviada. Tudo o que a pessoa faz fica em `dados/ID/historico.jsonl`, para recuperar.
 - Cada conversa só publica, troca ou apaga os próprios blocos.
