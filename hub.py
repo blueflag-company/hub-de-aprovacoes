@@ -15,7 +15,7 @@
   python hub.py servir                              só a página
   python hub.py atualizar                           busca a versão nova agora (sozinho, o hub já confere de hora em hora)
 """
-import sys,os,json,re,time,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
+import sys,os,json,re,time,math,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
 os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
@@ -148,11 +148,32 @@ def fotografa(F):
     if not n: return [print('AVISO: sem Chrome ou Edge para gerar a imagem. Abra no navegador:',u) for u,_,_ in F]
     for i in range(0,len(F),3):
         L=[threading.Thread(target=uma,args=(f,)) for f in F[i:i+3]]; [x.start() for x in L]; [x.join() for x in L]
+def novo_traco(x,V):
+    """Confere e guarda um traço: livre (muitos pontos) ou forma de dois pontos (reta, seta, ret, elipse), com cor, espessura e marca-texto."""
+    P=[[min(1,max(0,float(c))) for c in k[:2]] for k in x['p'][:4000]]; f=x.get('f') if x.get('f') in('reta','seta','ret','elipse') else 'livre'
+    if not P or(f!='livre' and len(P)<2): raise ValueError('vazio')
+    if f!='livre': P=[P[0],P[-1]]
+    c=str(x.get('c') or ''); k=str(x.get('k') or '')
+    return dict(v=min(V,max(1,int(x.get('v') or V))),k=k if re.fullmatch(r'[a-z0-9]{6,16}',k) else os.urandom(6).hex(),f=f,c=c.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}',c) else '#1461ed',w=round(min(60,max(1,float(x.get('w') or 8))),1),m=bool(x.get('m')),p=P,h=max(100,min(60000,int(x['h']))),ref=str(x.get('ref',''))[:120],em=str(x.get('em') or agora())[:20],estado='rascunho')
+def trilha(x,H):
+    """O mesmo caminho que a página desenha (traco, no app.html)."""
+    f=x.get('f','livre'); q=[(a*1800,b*H) for a,b in x['p']]; w=x.get('w',8)
+    if f=='livre':
+        if len(q)<3: return 'M'+'L'.join(f'{a:.1f} {b:.1f}' for a,b in q)+('l.1 0' if len(q)<2 else '')
+        return f'M{q[0][0]:.1f} {q[0][1]:.1f}'+''.join(f'Q{q[i][0]:.1f} {q[i][1]:.1f} {(q[i][0]+q[i+1][0])/2:.1f} {(q[i][1]+q[i+1][1])/2:.1f}' for i in range(1,len(q)-1))+f'L{q[-1][0]:.1f} {q[-1][1]:.1f}'
+    (a,b),(c,d)=q
+    if f=='ret': return f'M{a:.1f} {b:.1f}H{c:.1f}V{d:.1f}H{a:.1f}Z'
+    if f=='elipse': rx,ry,cy=abs(c-a)/2,abs(d-b)/2,(b+d)/2; e=min(a,c); return f'M{e:.1f} {cy:.1f}a{rx:.1f} {ry:.1f} 0 1 0 {2*rx:.1f} 0a{rx:.1f} {ry:.1f} 0 1 0 {-2*rx:.1f} 0Z'
+    s=f'M{a:.1f} {b:.1f}L{c:.1f} {d:.1f}'
+    if f=='seta':
+        g=math.atan2(d-b,c-a); t=min(16+w*3,math.hypot(c-a,d-b)*.6); s+='M'+'L'.join(f'{px:.1f} {py:.1f}' for px,py in((c-t*math.cos(g-.5),d-t*math.sin(g-.5)),(c,d),(c-t*math.cos(g+.5),d-t*math.sin(g+.5))))
+    return s
+def contorno(c): return '#212833' if .299*int(c[1:3],16)+.587*int(c[3:5],16)+.114*int(c[5:7],16)>200 else '#fff'
 def camada(i,q):
     """Página só com o layout e o desenho por cima (/desenho/ID?v=1&y=0): é o que vira imagem."""
     b=le(i); v=int(q.get('v',[len(b['versoes'])])[0]); y=int(q.get('y',[0])[0]); T=[x for x in b.get('desenho',[]) if x['v']==v and x['estado']!='rascunho']; H=max([x['h'] for x in T] or [2000])
-    d=['M'+'L'.join(f'{px*1800:.1f} {py*H:.1f}' for px,py in x['p'])+('l.1 0' if len(x['p'])<2 else '') for x in T]
-    s=''.join(f'<path d="{x}" stroke="#fff" stroke-width="15"/>' for x in d)+''.join(f'<path d="{x}" stroke="#1461ED" stroke-width="8"/>' for x in d)
+    P=lambda x,c,w,o='':f'<path d="{trilha(x,H)}" stroke="{c}" stroke-width="{w}"{o}/>'
+    cor=lambda x:x.get('c','#1461ed'); s=''.join(P(x,cor(x),x['w'],' opacity=".4"') for x in T if x.get('m'))+''.join(P(x,contorno(cor(x)),x.get('w',8)+7) for x in T if not x.get('m'))+''.join(P(x,cor(x),x.get('w',8)) for x in T if not x.get('m'))
     return f'<!doctype html><meta charset="utf8"><title>Desenho</title><style>*{{margin:0}}body{{overflow:hidden;background:#EBEBEB}}div{{position:relative;width:1800px;height:{H}px;margin-top:-{y}px}}iframe,svg{{position:absolute;left:0;top:0;width:1800px;height:{H}px;border:0}}</style><div><iframe src="/b/{i}/v{v}/index.html" scrolling="no" sandbox="allow-same-origin"></iframe><svg viewBox="0 0 1800 {H}" fill="none" stroke-linecap="round" stroke-linejoin="round">{s}</svg></div>'
 def novos(bs,tudo=False,F=None):
     o=[]
@@ -305,14 +326,17 @@ def acao(p,q):
                 n=int(x['n'])
                 if 0<n<b['prox'] and not any(y['n']==n for y in b['itens']): b['itens'].append(dict(n=n,v=min(V,max(1,int(x['v']))),ref=str(x.get('ref',''))[:120],trecho=str(x.get('trecho',''))[:80],x=min(1,max(0,float(x['x']))),y=min(1,max(0,float(x['y']))),texto=str(x['texto'])[:4000],em=str(x.get('em') or agora())[:20],estado='rascunho'))
             b['itens'].sort(key=lambda x:x['n'])
-            for x in q.get('desenho',[])[:500]: b.setdefault('desenho',[]).append(dict(v=min(V,max(1,int(x['v']))),p=[[min(1,max(0,float(c))) for c in k[:2]] for k in x['p'][:4000]],h=max(100,min(60000,int(x['h']))),ref=str(x.get('ref',''))[:120],em=str(x.get('em') or agora())[:20],estado='rascunho'))
+            for x in q.get('desenho',[])[:500]: b.setdefault('desenho',[]).append(novo_traco(x,V))
         elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
         elif p=='traco':
-            P=[[min(1,max(0,float(x))),min(1,max(0,float(y)))] for x,y in q['p'][:4000]]
-            if not P: raise ValueError('vazio')
-            b.setdefault('desenho',[]).append(dict(v=V,p=P,h=max(100,min(60000,int(q['h']))),ref=str(q.get('ref',''))[:120],em=agora(),estado='rascunho'))
-        elif p=='destraco':
-            R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
+            b.setdefault('desenho',[]).append({**novo_traco({**q,'v':V},V),'em':agora()})
+        elif p=='ajusta':  # pontas de uma reta, seta ou forma ainda não enviada
+            x=next((x for x in b.get('desenho',[]) if x.get('k')==q['k'] and x['estado']=='rascunho' and x.get('f','livre')!='livre'),None)
+            if x and len(q['p'])==2: x.update(p=[[min(1,max(0,float(c))) for c in k[:2]] for k in q['p']],ref=str(q.get('ref',''))[:120])
+        elif p=='destraco':  # um traço (k, ou n e p0 nos antigos, sem k), todos ou o último
+            R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']
+            fora=R if q.get('todos') else [x for x in R if x.get('k')==q['k']] if q.get('k') else [x for x in R if len(x['p'])==q['n'] and x['p'][0]==q['p0']][:1] if q.get('p0') else R[-1:]
+            b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
         elif p=='ignora':  # some da lista de pendências até a conversa publicar versão nova ou responder
             if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
         elif p=='veredito':  # aprovado, reprovado ou observação: rascunho até a pessoa enviar
