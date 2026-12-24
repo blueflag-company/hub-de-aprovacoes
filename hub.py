@@ -308,6 +308,9 @@ def acao(p,q):
             R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
         elif p=='ignora':  # some da lista de pendências até a conversa publicar versão nova ou responder
             if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
+        elif p=='depois':  # lembrete da própria pessoa: não muda o aviso nem a contagem, e a conversa não é avisada
+            if q.get('v'): b['depois']=True
+            else: b.pop('depois',None)
         elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
         elif p=='marca' and 'muda' in q:  # só o que mudou, para uma aba não apagar o que a outra marcou
             m=b.setdefault('marcas',{})
@@ -324,7 +327,7 @@ def acao(p,q):
             t=b['rascunho'].strip(); m=b.get('marcas',{})
             if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
-            b['rascunho']=''; b['estado']='enviado'; b['versoes'][-1]['env']=True
+            b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
         grava(b); return b
