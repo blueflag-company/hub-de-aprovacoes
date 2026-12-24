@@ -77,6 +77,10 @@ def recusou(v): return v.get('resp')=='reprovado' or bool(v.get('resto_nao'))
 def ja_ok(v):
     """A pessoa já aprovou esta versão, ou disse que o que não comentou está ok. Não se pede de novo."""
     return v.get('resp')!='reprovado' and(v.get('resp')=='aprovado' or bool(v.get('resto_ok')))
+def resolveu(b):
+    """A pessoa enviou a resposta desta versão e não ficou nada em aberto: aprovou, disse que o resto está ok ou fez todas as escolhas."""
+    v=b['versoes'][-1]; O={g for g,_ in opcoes(b['id'],v['n'])}
+    return bool(v.get('env')) and not recusou(v) and v.get('resp')!='observacao' and not O-set(b.get('marcas',{})) and(ja_ok(v) or bool(O))
 def do_resto(m):
     """O que a pessoa disse do que não comentou, em uma linha para a conversa."""
     onde=lambda ok:'; '.join(k[:-len(RESTO)] for k,v in m.items() if k.endswith(RESTO) and (v=='está ok')==ok)
@@ -86,7 +90,7 @@ def sem_decisao(b):
     """Na versão no ar não falta escolha e a conversa não pediu ok: é só novidade para ver, não cobra a pessoa."""
     V=b['versoes']; v=V[-1]
     if len(V)>1 and not v.get('resp') and recusou(V[-2]): return False  # a anterior foi reprovada: esta precisa de resposta
-    return(not v.get('pede') or ja_ok(v)) and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
+    return(not v.get('pede') or ja_ok(v) or resolveu(b)) and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
 AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
     """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
@@ -109,7 +113,7 @@ def publicar(a):
     with Trava():
         b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
         troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
-        n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); os.makedirs(v,exist_ok=True); usados={}
+        n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); nova=not os.path.exists(v); os.makedirs(v,exist_ok=True); usados={}
         def copia(o):
             if o not in usados: usados[o]=f'{len(usados)+1}{os.path.splitext(o)[1].lower()}'; shutil.copy(o,os.path.join(v,usados[o]))
             return usados[o]
@@ -128,6 +132,8 @@ def publicar(a):
         if re.search(r'<script|(?:src="|url\(["\']?)https?://',s): print('AVISO: a página tem script ou imagem de internet, que não aparecem no hub. Salve a imagem ao lado do HTML e publique de novo com --trocar.')
         # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
         ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or not recusou(ant))
+        if nova and not troca_v and not a.mesmo_item and ant.get('env') and not b.get('espera') and resolveu(b) and(opcoes(i,n) or(a.pede_ok and not ant.get('resto_ok'))):
+            shutil.rmtree(v); sys.exit(f'NÃO PUBLIQUEI: a pessoa já respondeu tudo em {i} (v{ant["n"]}), e esse item fica fechado. Dúvida ou decisão nova vai em um item novo: outro --titulo, só com o que falta decidir, sem repetir o que ela já aprovou. Versão com os ajustes pedidos entra aqui sem caixinhas já respondidas e sem --pede-ok. Só se a peça foi refeita e ela precisa aprovar tudo de novo: repita com --mesmo-item.')
         ja_deu=a.pede_ok and not troca_v and bool(ant.get('resto_ok')) and not recusou(ant)  # disse que o resto está ok: a versão com os ajustes é novidade
         if ja_deu: a.pede_ok=False; print(f'AVISO: na v{ant["n"]} a pessoa disse que o que não comentou está ok, então esta versão entra sem pedir o ok de novo. Se mudou algo além do que ela comentou, diga isso a ela e rode: python hub.py pedir-ok {i}')
         extra=dict(pede=True) if a.pede_ok or(troca_v and ant.get('pede')) else dict(nov=True) if ja and not opcoes(i,n) else {}
@@ -268,18 +274,22 @@ def responder(a):
                 x=[x for x in b['itens'] if x['n']==int(n)]
                 if not x: print('não existe:',n); continue
                 x[0].update(resposta=t.strip(),estado='feito')
+        R=[r.split('=',1) for r in a.respostas]; duvida=any('?' in x[1] for x in R); u=b['geral'][-1] if b['geral'] else {}
+        conversa=duvida or any(x[0].strip()!='geral' for x in R) or(u.get('v')==len(b['versoes']) and bool(proprio(u['texto']).strip()))  # há o que ler: resposta a um comentário, ou pergunta
         nov=False; b['versoes'][-1].pop('visto',None)  # resposta nova da conversa: volta a ser novidade
         if not any(x['estado'] in('enviado','lido') for x in partes(b)):
             if b['estado'] in('enviado','lido'):  # a pessoa já respondeu: só volta a cobrar se ainda faltar decisão
                 nov=sem_decisao(b); b['versoes'][-1].pop('nov',None)
                 if nov: b['versoes'][-1]['nov']=True
-            b['estado']='usuario'
+            if conversa or not resolveu(b): b['estado']='usuario'
+            else: nov=False; b['estado']='lido'  # aprovou ou escolheu tudo, sem comentar: "recebido" não vira aviso
         grava(b)
     print('ok')
+    if duvida: print('AVISO: se isso é uma dúvida para a pessoa, publique em um item novo, só com a dúvida. Pergunta dentro de resposta não cobra e pode passar.')
     if nov: print(AVISO_NOV+a.id)
 def pedir_ok(a):
     with Trava():
-        for i in a.ids: b=le(i); v=b['versoes'][-1]; [v.pop(k,None) for k in('nov','resp','resto_ok')]; v['pede']=True; b['estado']='usuario'; grava(b)
+        for i in a.ids: b=le(i); v=b['versoes'][-1]; [v.pop(k,None) for k in('nov','resp','resto_ok','env')]; v['pede']=True; b['estado']='usuario'; grava(b)
     print('ok')
 
 def consulta(a):
@@ -561,12 +571,21 @@ def endereco():
         with open(f+'.tmp','w',encoding='utf8') as x: json.dump(dict(pasta=AQUI,python=sys.executable,porta=PORTA),x,ensure_ascii=False)
         os.replace(f+'.tmp',f)
     except OSError: pass
+def fecha_respondidos():
+    """Itens de antes desta regra: a pessoa já tinha respondido tudo e o hub continuava pedindo."""
+    with Trava():
+        for b in todos():
+            v=b['versoes'][-1]
+            if b['estado']!='usuario' or v.get('nov') or falta_enviar(b) or not resolveu(b): continue
+            if any(x['v']==v['n'] and(x in b['geral'] and proprio(x['texto']).strip() or x not in b['geral']) for x in partes(b)): v['nov']=True
+            else: b['estado']='lido'
+            grava(b)
 def servir(a=None):
     if no_ar(): return print('já está no ar',URL)
     if sys.stdout: print(URL,flush=True)
     srv=sobe()
     if not srv: return print('já está no ar' if no_ar() else f'a porta {PORTA} está com outro programa',URL)
-    endereco(); srv.troca=False; threading.Thread(target=vigia,args=(srv,),daemon=True).start(); srv.serve_forever()
+    endereco(); fecha_respondidos(); srv.troca=False; threading.Thread(target=vigia,args=(srv,),daemon=True).start(); srv.serve_forever()
     with Trava(): srv.server_close()
     if srv.troca: abre_servidor()  # o código mudou: sobe de novo com o novo
 def abre_servidor():
@@ -581,7 +600,7 @@ def garantir():
     print('AVISO: a página não subiu')
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8'); P=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); S=P.add_subparsers(dest='c',required=True)
-    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.set_defaults(f=publicar)
+    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.add_argument('--mesmo-item',action='store_true',help='só para peça refeita, que a pessoa precisa aprovar inteira de novo'); x.set_defaults(f=publicar)
     x=S.add_parser('esperar'); x.add_argument('--chat',required=True); x.set_defaults(f=esperar)
     x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
     x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)

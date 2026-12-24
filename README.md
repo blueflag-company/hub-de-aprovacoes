@@ -37,6 +37,7 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
    Cada comentário vem em uma linha: `número [onde | "trecho clicado"] texto`. Em imagem, o trecho é a posição do clique: `imagem x35% y62%` (x da esquerda, y do topo). Leia por aqui, sem abrir a página no navegador.
    Se a pessoa riscou o layout, vem também `desenho N [onde] imagem.png`, o layout com o desenho por cima. **Abra cada imagem** antes de responder (a da página inteira, só se precisar), com `"desenho=..."`.
 4. `responder ID "1=o que foi feito" "geral=..."` e, se algo mudou, publique a versão nova.
+5. **Dúvida ou decisão nova vai em um item novo**, com outro `--titulo` e só o que falta decidir. Nunca volte ao item que a pessoa já respondeu, nem repita o que ela já aprovou ou escolheu. O hub recusa essa publicação; `--mesmo-item` é só para peça refeita que ela precisa aprovar inteira de novo.
 
 Regras:
 
@@ -45,6 +46,7 @@ Regras:
 - Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
 - Correção só visual: `--trocar`, que mantém a versão e o horário. Bloco superado: `consulta ID`.
 - **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. A pessoa pode marcar como lido: isso não é aprovação, e a conversa não é avisada. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
+- **Respondeu tudo, fechou.** Quem aprovou, ou fez todas as escolhas, sem comentar, não recebe aviso quando você responde que recebeu. A dúvida escrita na resposta não cobra: publique em item novo.
 - **Resposta do item**: a pessoa marca Aprovado, Reprovado ou Observação e aperta Enviar. Chega na linha `resposta:` e vale só para aquele item. Reprovado: não siga com a versão, e a próxima volta a cobrar. Observação: não aprovou nem reprovou.
 - **Desenhar**: caneta, marca-texto, seta, retângulo, círculo e borracha, com cor, espessura e suavização. Segurar parado no fim do traço deixa a linha reta, e as pontas podem ser arrastadas até o envio. Shift trava o ângulo.
 - **O que não comentei**: no fim do item, depois do texto complementar, a pessoa diz se o resto está ok ou não está ok. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "está ok", o ok vale: a sua resposta e a próxima versão, com os ajustes, não cobram de novo, nem com `--pede-ok`. Se você mudou algo além do que ela comentou, avise e rode `pedir-ok ID`. Com "não está ok", a próxima versão volta a cobrar.
