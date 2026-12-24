@@ -46,3 +46,8 @@ table{width:100%;margin-top:70px;border-collapse:separate;border-spacing:0;backg
 th,td{text-align:left;vertical-align:top;padding:24px 32px 24px 0;font-weight:400}
 th{font-size:20px}
 td{border-top:2px solid #EBEBEB}
+/* cores do Board: só cor, para nenhum comentário já feito sair do lugar */
+h1{color:#1461ED}
+.sub,figcaption,.onde,th,.op small{color:rgba(33,40,51,.68)}
+.op.on small{color:#fff}
+::selection{background:#1461ED;color:#fff}
