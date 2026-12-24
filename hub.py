@@ -46,7 +46,7 @@ def todos():
         if os.path.exists(arq(i)): r.append(le(i))
     return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
 def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
-def falta_enviar(b): return any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
+def falta_enviar(b): return bool(b.get('veredito')) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
 def na_tela(i):
     try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
     except OSError: return False
@@ -60,7 +60,9 @@ def opcoes(i,n):
     P().feed(open(os.path.join(DADOS,i,f'v{n}','index.html'),encoding='utf8').read()); return o
 def sem_decisao(b):
     """Na versão no ar não falta escolha e a conversa não pediu ok: é só novidade para ver, não cobra a pessoa."""
-    v=b['versoes'][-1]; return not v.get('pede') and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
+    V=b['versoes']; v=V[-1]
+    if len(V)>1 and not v.get('resp') and V[-2].get('resp')=='reprovado': return False  # a anterior foi reprovada: esta precisa de resposta
+    return not v.get('pede') and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))
 AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
     """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
@@ -97,7 +99,7 @@ def publicar(a):
             s='<!doctype html><meta charset="utf8"><style>body{margin:0;background:#EBEBEB}img{display:block;width:100%;margin-bottom:16px}</style>'+''.join(f'<img data-ref="{os.path.splitext(os.path.basename(x))[0]}" src="{copia(os.path.abspath(x))}">' for x in a.arquivos)
         open(os.path.join(v,'index.html'),'w',encoding='utf8').write(s)
         # novidade: a pessoa já respondeu a versão de antes e nesta não há nada a decidir. Se ela ainda devia resposta, continua devendo
-        ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta')))
+        ant=b['versoes'][-1] if b['versoes'] else {}; ja=ant.get('nov') or(not troca_v and(ant.get('env') or b.get('estado') in('enviado','lido','consulta'))); ja=ja and(troca_v or ant.get('resp')!='reprovado')
         extra=dict(pede=True) if a.pede_ok or(troca_v and ant.get('pede')) else dict(nov=True) if ja and not opcoes(i,n) else {}
         if troca_v and ant.get('env'): extra['env']=True
         if not troca_v and b['versoes'] and (falta_enviar(b) or(b['estado']=='usuario' and na_tela(i))):  # nunca trocar a página embaixo de quem está respondendo
@@ -113,6 +115,7 @@ def publicar(a):
     if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
     elif extra.get('nov') and b['estado']=='usuario': print(AVISO_NOV+i)
     print(i,f'v{n}',f'{URL}/#{chat}/{i}')
+VER={'aprovado':'APROVADO. Vale só para este item; os outros da conversa continuam esperando','reprovado':'REPROVADO. Não seguir com esta versão. O motivo está nos comentários; se não houver, pergunte no chat','observacao':'OBSERVAÇÃO. Não aprovou nem reprovou: leia o que a pessoa escreveu'}
 partes=lambda b:b['itens']+b['geral']+b.get('desenho',[])
 def quadros(b,T):
     """Junta traços vizinhos em quadros de até 1400 px de altura: [(y, altura, onde, H)]. A página tem 1800 px de largura."""
@@ -158,6 +161,10 @@ def novos(bs,tudo=False,F=None):
         if not I and not G and not R and not (b['estado']=='enviado' and not tudo): continue
         o.append(f"## {b['id']} v{len(b['versoes'])}"); N=len(b['versoes'])
         if b.get('entrou'): o.append(f'(a v{N} entrou no ar agora. A pessoa respondeu olhando a versão anterior e ainda não viu a v{N})')
+        r=b.get('resp') or(b['versoes'][-1].get('resp') if tudo else '')
+        if r:
+            f=sorted({g for g,_ in opcoes(b['id'],N)}-set(b.get('marcas',{}))) if not b.get('entrou') else []
+            o.append('resposta: '+VER[r]+('. Sem escolha em: '+'; '.join(f) if f else ''))
         for x in I: o.append(f"{x['n']}{' (na v%d)'%x['v'] if x['v']<N else ''} [{x['ref'] or 'solto'}"+(f" | \"{x['trecho']}\"" if x.get('trecho') else '')+f"] {x['texto']}"+(f"  => {x['resposta']}" if tudo and x.get('resposta') else ''))
         for v in sorted({x['v'] for x in R}):
             H,Q=quadros(b,[x for x in R if x['v']==v]); k=int(time.time())
@@ -165,14 +172,14 @@ def novos(bs,tudo=False,F=None):
                 a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
                 if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
         for x in G: o.append(f"geral: {x['texto']}")
-        if not I and not G and not R: o.append('aprovou este item sem comentários ("Está tudo certo neste item"). Vale só para este item; os outros da conversa continuam esperando')
+        if not I and not G and not R and not r: o.append('aprovou este item sem comentários ("Está tudo certo neste item"). Vale só para este item; os outros da conversa continuam esperando')
     return '\n'.join(o)
 def marca_lido(chat):
     for b in do_chat(chat):
         if b['estado']=='enviado' or any(x['estado']=='enviado' for x in partes(b)):
             for x in partes(b):
                 if x['estado']=='enviado': x['estado']='lido'
-            b.pop('entrou',None); b['estado']='lido'; grava(b)
+            b.pop('entrou',None); b.pop('resp',None); b['estado']='lido'; grava(b)
 def ler(a):
     F=[]
     with Trava():
@@ -308,6 +315,9 @@ def acao(p,q):
             R=[x for x in b.get('desenho',[]) if x['estado']=='rascunho']; fora=R if q.get('todos') else R[-1:]; b['desenho']=[x for x in b.get('desenho',[]) if not any(x is y for y in fora)]
         elif p=='ignora':  # some da lista de pendências até a conversa publicar versão nova ou responder
             if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
+        elif p=='veredito':  # aprovado, reprovado ou observação: rascunho até a pessoa enviar
+            if q.get('r') in VER: b['veredito']=q['r']
+            else: b.pop('veredito',None)
         elif p=='depois':  # lembrete da própria pessoa: não muda o aviso nem a contagem, e a conversa não é avisada
             if q.get('v'): b['depois']=True
             else: b.pop('depois',None)
@@ -327,7 +337,8 @@ def acao(p,q):
             t=b['rascunho'].strip(); m=b.get('marcas',{})
             if m!=b.get('marcas_env',{}): t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in m.items()) or 'nenhum'); b['marcas_env']=dict(m)
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
-            b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True
+            b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True; b.pop('resp',None)
+            if b.get('veredito'): b['resp']=b['versoes'][-1]['resp']=b.pop('veredito')
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
         grava(b); return b
