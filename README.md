@@ -47,7 +47,7 @@ Regras:
 - **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
 - **Resposta do item**: a pessoa marca Aprovado, Reprovado ou Observação e aperta Enviar. Chega na linha `resposta:` e vale só para aquele item. Reprovado: não siga com a versão, e a próxima volta a cobrar. Observação: não aprovou nem reprovou.
 - **Desenhar**: caneta, marca-texto, seta, retângulo, círculo e borracha, com cor, espessura e suavização. Segurar parado no fim do traço deixa a linha reta, e as pontas podem ser arrastadas até o envio. Shift trava o ângulo.
-- **O que não comentei**: no fim de cada seção (`<section>` com título) a pessoa diz se o resto está ok ou não está ok. Chega na linha `O que não foi comentado:`. Com "não está ok", a próxima versão volta a cobrar. Página sem seções tem os botões uma vez, no fim do item.
+- **O que não comentei**: no fim do item, depois do texto complementar, a pessoa diz se o resto está ok ou não está ok. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "não está ok", a próxima versão volta a cobrar.
 - **Editar e reenviar**: a pessoa pode corrigir o que já enviou. Se a conversa ainda não leu, o texto só é trocado. Se já leu, chega como `CORREÇÃO, vale só este texto: ... (substitui: "...")`: siga o novo e desfaça o que veio do antigo.
 - **Ver depois** (ícone de relógio) é lembrete da pessoa: deixa o item cinza, continua esperando e a conversa não é avisada.
 - No clique normal, a imagem cresce de leve com o mouse em cima e abre maior no clique. Publique a imagem em tamanho bom.
