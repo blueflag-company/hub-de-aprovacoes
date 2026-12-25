@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hub de Aprovações</title>
+<!-- /abrir#conversa/item: mostra o item no aplicativo do Board ou, sem ele, nesta aba. Quem chama o aplicativo é o hub.py, sempre no mesmo endereço, sem o nome de nada. -->
+<style>
+@font-face{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:grid;place-content:center;justify-items:start;gap:28px;padding:40px;background:#EBEBEB;color:#212833;font:400 16px/1.5 Inter,sans-serif;visibility:hidden}
+body.on{visibility:visible;animation:e .3s cubic-bezier(.65,0,.35,1)}@keyframes e{from{opacity:0;transform:translateY(12px)}}
+h1{max-width:640px;font-size:clamp(32px,4.4vw,48px);line-height:1.05;font-weight:400;letter-spacing:-.03em;color:#1461ED;text-wrap:balance}
+div{display:flex;flex-wrap:wrap;gap:10px}
+a{padding:9px 20px;border:1.5px solid #1461ED;border-radius:99px;color:#1461ED;text-decoration:none;cursor:pointer;transition:background-color .25s,color .25s}a:hover,a:focus-visible{background:#1461ED;color:#fff}
+html[data-tema=escuro]{color-scheme:dark}html[data-tema=escuro] body{background:#212833;color:#f1f4f8}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<h1 role="status"></h1>
+<div><a id="app" href="#">Abrir no aplicativo</a><a id="aqui">Abrir no navegador</a></div>
+<script>
+try{if(localStorage.hubTema=='escuro')document.documentElement.dataset.tema='escuro'}catch(e){}
+const alvo=location.hash.slice(1),id=alvo.split('/')[1]||'',h=document.querySelector('h1'),aqui='/'+(alvo?'#'+alvo:'')
+const diz=t=>{h.textContent=t;document.body.classList.add('on')}
+document.getElementById('aqui').href=aqui
+async function abre(){let r={};try{r=await(await fetch('/api/abrir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})})).json()}catch(e){}
+  if(!r.app)return location.replace(aqui)
+  history.replaceState({feito:1},'');diz('Aberto no aplicativo do Board.')}
+document.getElementById('app').onclick=e=>{e.preventDefault();abre()}
+// aba recarregada ou restaurada pelo navegador não chama o aplicativo de novo
+history.state?.feito?diz('Este item abre no aplicativo do Board.'):abre()
+</script>
+</html>

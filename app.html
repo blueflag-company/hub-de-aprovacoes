@@ -241,7 +241,11 @@ const EDT=new Map  // textos já enviados que a pessoa está corrigindo na lista
 const proprio=t=>t.split(/(?:^|\n)(?:Marcados: |O que não foi comentado: )/)[0]
 const parado=()=>!pop&&!EDT.size&&!document.querySelector('dialog[open]')&&!arrasta&&!risca&&!puxa&&!pend.length&&!ocupado&&!Object.keys(TX).length&&document.activeElement?.tagName!='TEXTAREA'&&(document.hidden||Date.now()-mexeu>60000)
 const recarrega=()=>{try{sessionStorage.hubVolta=JSON.stringify({hash:location.hash,chat,abertos:[...abertos],y:scrollY})}catch(e){}location.reload()}
-async function busca(){try{const n=await(await fetch('/api/tudo'+(document.hidden||!abertos.size?'':'?aberto='+[...abertos].join(',')))).json(),t=JSON.stringify(n.blocos);if(risca||puxa||arrasta||pend.length)return;if(D.app&&D.app!=n.app){if(parado())return recarrega();n.app=D.app}D.app=n.app;D.ouvindo=n.ouvindo;aviso();if(t==ultimo)return;
+// dentro do aplicativo do Board: a pessoa clicou no link de um item no chat, e o hub vai para ele. Cada clique vale uma vez
+let IR='';try{IR=localStorage.hubIr||''}catch(e){}
+function irPara(r){if(!ENC||!r||document.hidden||primeira||String(r.em)==IR||!D.blocos.some(b=>b.id==r.id))return;IR=String(r.em);try{localStorage.hubIr=IR}catch(e){}vai(r.chat,r.id)}
+if(ENC)document.addEventListener('visibilitychange',()=>{if(!document.hidden)busca()})
+async function busca(){try{const n=await(await fetch('/api/tudo'+(document.hidden||!abertos.size?'':'?aberto='+[...abertos].join(',')))).json(),t=JSON.stringify(n.blocos);if(risca||puxa||arrasta||pend.length)return;if(D.app&&D.app!=n.app){if(parado())return recarrega();n.app=D.app}D.app=n.app;D.ouvindo=n.ouvindo;aviso();if(ENC)setTimeout(irPara,primeira?700:0,n.ir);if(t==ultimo)return;
   if(pop||document.activeElement?.tagName=='TEXTAREA')return; if(Object.keys(TX).length)return;const meu=x=>JSON.stringify(x.filter(b=>b.chat_id==chat)),mudou=primeira||!chat||meu(D.blocos)!=meu(n.blocos);ultimo=t;D=n;if(mudou||(!chat&&!tela&&!!n.nova!=!!document.querySelector('.versao')))desenha();else{barra();leGrupos()}}catch(e){}}
 const RM=matchMedia('(prefers-reduced-motion:reduce)').matches,E='cubic-bezier(.65,0,.35,1)',VIS=new Set,PIN=new Set;let animar=true
 const sobe=(e,d=0)=>RM||e.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:300,delay:d,easing:E,fill:'backwards'})
