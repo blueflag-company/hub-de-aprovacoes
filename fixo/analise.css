@@ -51,3 +51,14 @@ h1{color:#1461ED}
 .sub,figcaption,.onde,th,.op small{color:rgba(33,40,51,.68)}
 .op.on small{color:#fff}
 ::selection{background:#1461ED;color:#fff}
+/* modo escuro: as mesmas cores do Board. O hub liga sozinho, e só em página sem cor própria: layout com cor escrita na página aparece sempre como foi feito */
+html[data-tema=escuro]{color-scheme:dark}
+html[data-tema=escuro] body{background:#212833;color:#f1f4f8}
+html[data-tema=escuro] :is(.v,.c,.op,.op::before,table){background-color:#2d3541}
+html[data-tema=escuro] .op::before{background-color:#2d3541}
+html[data-tema=escuro] .op.on{background-color:#1461ED;color:#fff}
+html[data-tema=escuro] .op.on::before{background-color:#fff}
+html[data-tema=escuro] td{border-color:#212833}
+html[data-tema=escuro] :is(.sub,figcaption,.onde,th,.op:not(.on) small){color:rgba(241,244,248,.641)}
+html[data-tema=escuro] img{background:#fff}
+html[data-tema=escuro] .bt{-webkit-text-stroke-width:.4px}
