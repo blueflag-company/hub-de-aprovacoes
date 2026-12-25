@@ -319,16 +319,21 @@ def responder(a):
         R=[r.split('=',1) for r in a.respostas]; duvida=any('?' in x[1] for x in R); u=b['geral'][-1] if b['geral'] else {}
         conversa=duvida or any(x[0].strip()!='geral' for x in R) or(u.get('v')==len(b['versoes']) and bool(proprio(u['texto']).strip()))  # há o que ler: resposta a um comentário, ou pergunta
         so_texto=sorted(({g for g,_ in opcoes(b['id'],b['versoes'][-1]['n'])}-set(b.get('marcas',{})))&comentadas(b)) if b['versoes'][-1].get('env') else []
-        nov=False; b['versoes'][-1].pop('visto',None)  # resposta nova da conversa: volta a ser novidade
+        nov=False; quieto=False
+        if duvida: b['versoes'][-1].pop('visto',None)  # pergunta da conversa: volta a ser novidade
         if not any(x['estado'] in('enviado','lido') for x in partes(b)):
             if b['estado'] in('enviado','lido'):  # a pessoa já respondeu: só volta a cobrar se ainda faltar decisão
                 nov=sem_decisao(b); b['versoes'][-1].pop('nov',None)
+                quieto=nov and conversa and not duvida  # a pessoa já respondeu e a conversa só contou o que fez: fica no item, sem aviso
+                if quieto: nov=False; b['versoes'][-1]['retorno']=agora()
                 if nov: b['versoes'][-1]['nov']=True
-            if conversa or not resolveu(b): b['estado']='usuario'
+            if quieto: b['estado']='lido'
+            elif conversa or not resolveu(b): b['estado']='usuario'
             else: nov=False; b['estado']='lido'  # aprovou ou escolheu tudo, sem comentar: "recebido" não vira aviso
         grava(b)
     print('ok')
     if duvida: print('AVISO: se isso é uma dúvida para a pessoa, publique em um item novo, só com a dúvida. Pergunta dentro de resposta não cobra e pode passar.')
+    if quieto: print('A resposta ficou no item como "Claude respondeu", sem avisar a pessoa. O que ela precisa ver ou decidir vai em um item novo.')
     if nov: print(AVISO_NOV+a.id)
     if so_texto: print(f'AVISO: a pessoa comentou sem marcar opção em: {" / ".join(so_texto)}. O comentário vale como resposta e não cobra de novo. Se ele não decide a questão, publique um item novo só com ela.')
     lembra(b['chat'])
@@ -566,7 +571,7 @@ def acao(p,q):
             if res!=res0: t=(t+'\n' if t else '')+'O que não foi comentado: '+(do_resto(res) or 'desmarcou o que tinha dito antes')
             b['marcas_env']=dict(m); b['versoes'][-1].update(resto_nao=any(v!='está ok' for v in res.values()),resto_ok=bool(res) and all(v=='está ok' for v in res.values()))
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
-            b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True; b.pop('resp',None)
+            b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True; b['versoes'][-1].pop('retorno',None); b.pop('resp',None)
             if b.pop('antes',None) is not None: b['versoes'][-1].pop('resp',None)  # respondeu de novo: vale só a última
             if b.get('veredito'): b['resp']=b['versoes'][-1]['resp']=b.pop('veredito')
             if b.get('espera'): entra(b,False); b['entrou']=True
@@ -647,7 +652,9 @@ def fecha_respondidos():
     """Itens de antes desta regra: a pessoa já tinha respondido tudo e o hub continuava pedindo."""
     with Trava():
         for b in todos():
-            v=b['versoes'][-1]
+            v=b['versoes'][-1]; R=[x['resposta'] for x in partes(b) if x['v']==v['n'] and x.get('resposta')]
+            if b['estado']=='usuario' and v.get('nov') and v.get('env') and not v.get('visto') and not b.get('depois') and not falta_enviar(b) and not b.get('espera') and R and not any('?' in r for r in R):  # só a conversa contando o que fez
+                v.pop('nov'); v['retorno']=time.strftime('%Y-%m-%d %H:%M',time.localtime(os.path.getmtime(arq(b['id'])))); b['estado']='lido'; grava(b); continue
             if b['estado']!='usuario' or v.get('nov') or falta_enviar(b) or not resolveu(b): continue
             if any(x['v']==v['n'] and(x in b['geral'] and proprio(x['texto']).strip() or x not in b['geral']) for x in partes(b)): v['nov']=True
             else: b['estado']='lido'
