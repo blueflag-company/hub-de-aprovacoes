@@ -8,6 +8,7 @@ h1{font-size:60px;line-height:1.12;font-weight:400;letter-spacing:-.025em;text-w
 h2{font-size:48px;line-height:1.15;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
 h3{font-size:32px;line-height:1.25;font-weight:500;letter-spacing:-.01em;text-wrap:balance}
 b{font-weight:500}
+a{color:#1461ED}
 p{text-wrap:pretty}
 .sub{max-width:980px;margin-top:26px}
 /* seção */

@@ -77,6 +77,45 @@ def comentadas(b):
         f=re.sub(r'^perto de ','',x.get('ref') or ''); r|={g for g in G if f==g or f.startswith(g+' > ')}
         if len(onde.get(f,()))==1: r|=onde[f]
     return r
+MIN_CONTEXTO=120
+def sem_contexto(s,pular=()):
+    """{pergunta: o que falta}. Quem responde não leu a conversa: cada pergunta traz texto que a explica e a prova do que ela fala, em imagem ou link."""
+    SOLTAS={'area','base','br','col','embed','hr','img','input','link','meta','source','track','wbr'}
+    raiz=dict(t='',pai=None,f=[],g=set(),op=False,prova=False,so=False,txt=''); G={}
+    class P(html.parser.HTMLParser):
+        no=raiz
+        def handle_starttag(z,t,a):
+            a=dict(a); pai=z.no; x=dict(t=t,pai=pai,f=[],g=set(),so=pai['so'] or 'data-so-texto' in a,op=pai['op'] or bool(a.get('data-grupo') and a.get('data-op')),prova=t in('img','svg','video','picture') or(t=='a' and bool(re.match('https?://',a.get('href') or ''))),txt=''); pai['f'].append(x)
+            if a.get('data-grupo') and a.get('data-op'):
+                G.setdefault(a['data-grupo'],[]).append(x); y=x
+                while y: y['g'].add(a['data-grupo']); y=y['pai']
+            if t not in SOLTAS: z.no=x
+        def handle_startendtag(z,t,a):
+            z.handle_starttag(t,a)
+            if t not in SOLTAS: z.no=z.no['pai']
+        def handle_endtag(z,t):
+            y=z.no
+            while y and y['t']!=t: y=y['pai']
+            if y and y['pai']: z.no=y['pai']
+        def handle_data(z,d):
+            if not z.no['op'] and z.no['t'] not in('style','script','title','svg'): z.no['txt']+=d
+    P().feed(s); r={}
+    def soma(x,g):
+        """Texto e prova dentro de x, sem entrar no espaço de outra pergunta."""
+        t,v=x['txt'],x['prova']
+        for f in x['f']:
+            if f['g'] and g not in f['g']: continue
+            a,b=soma(f,g); t+=' '+a; v=v or b
+        return t,v
+    for g,ops in G.items():
+        if g in pular: continue
+        x=ops[0]
+        while x['pai'] and(len(G)==1 or(x['t']!='section' and x['pai']['t'] not in('','html','body','main'))): x=x['pai']  # uma pergunta só: vale o que estiver em qualquer parte da página
+        t,v=soma(x,g); n=len(' '.join(t.split())); f=[]
+        if n<MIN_CONTEXTO: f.append(f'só {n} caracteres de explicação')
+        if not v and not ops[0]['so']: f.append('sem print nem link')
+        if f: r[g]=' e '.join(f)
+    return r
 def proprio(t): return re.split(r'(?:^|\n)(?:Marcados: |O que não foi comentado: )',t,maxsplit=1)[0]  # texto complementar sem as linhas que o hub acrescenta
 def reenvia(b):
     """O que a pessoa corrigiu depois de enviado. Se a conversa ainda não tinha lido, só troca; se já leu, chega como correção."""
@@ -156,6 +195,11 @@ def publicar(a):
         h=[x for x in a.arquivos if x.lower().endswith(('.html','.htm'))]
         if h:
             s=open(h[0],encoding='utf8').read(); base=os.path.dirname(os.path.abspath(h[0]))
+            falta=sem_contexto(s,havia)
+            if falta:
+                if nova: shutil.rmtree(v)
+                if not b['versoes'] and not os.listdir(d): os.rmdir(d)
+                sys.exit('NÃO PUBLIQUEI: falta contexto para a pessoa conseguir responder.\n'+'\n'.join(f'- {g}: {x}' for g,x in falta.items())+'\nEla não lembra da conversa nem do que você escreveu no chat. Em cada pergunta, escreva o que é, onde aparece, como está hoje e o que muda com cada opção, e mostre: print da tela ou da peça, com o ponto marcado, ou link que abre direto no lugar (https; caminho de pasta não abre no hub). Se a decisão é só sobre um texto que já está inteiro na página, como opções de frase, ponha data-so-texto na seção dessa pergunta.')
             def troca(m):
                 u=m[2]
                 if re.match(r'(data|https?|#)',u): return m[0]

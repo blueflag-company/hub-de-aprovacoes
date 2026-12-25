@@ -42,6 +42,8 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 Regras:
 
 - Um bloco por análise. Pergunta simples ou uma prévia só continua no chat.
+- **Cada pergunta se explica sozinha.** A pessoa não lembra da conversa nem de um texto que você mandou no chat, por mais recente que seja. Escreva como se ela visse o assunto pela primeira vez: **o que é** (sem apelido interno nem termo que só você usou), **onde aparece**, **como está hoje**, **o que muda com cada opção** e a sua sugestão com o motivo. E **mostre**, ao lado da pergunta: print da tela ou da peça, com o ponto marcado, ou link que abre direto no lugar (`https`; caminho de pasta não abre no hub). Citou uma lista ("as oito fotos", "os ícones", "estas propostas")? Mostre todos os itens dela. Antes de publicar, leia só a página: dá para responder sem abrir mais nada?
+- **O hub recusa pergunta sem contexto**: menos de 120 caracteres de explicação, ou sem print nem link na mesma parte da página. Não contorne com texto de enchimento ou imagem solta. `data-so-texto` na seção dispensa o print só quando a escolha é entre textos que já estão inteiros ali, como opções de frase.
 - `data-ref="Seção > Item"` em cada trecho, para saber onde o comentário caiu.
 - Caixinha: `class="op" data-grupo="Assunto" data-op="Opção"`, com `data-rec` na recomendada. `data-todos` em um botão marca todas as recomendadas.
 - Correção só visual: `--trocar`, que mantém a versão e o horário. O que a pessoa já respondeu continua valendo; pergunta nova na página volta a esperar por ela. Bloco superado: `consulta ID`.

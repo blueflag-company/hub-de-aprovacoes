@@ -3,7 +3,9 @@
 <meta charset="utf8">
 <title>Modelo de análise</title>
 <!-- Copie este arquivo, troque o conteúdo e apague as seções que não usar. O visual vem todo do analise.css: não crie estilo novo.
-     data-ref em cada trecho diz à conversa onde o comentário caiu. -->
+     data-ref em cada trecho diz à conversa onde o comentário caiu.
+     Quem responde não lembra da conversa. Em cada pergunta: o que é, onde aparece, como está hoje, o que muda com cada opção, e um print ou link ao lado.
+     Sem isso o hub não publica. data-so-texto dispensa o print só quando a escolha é entre textos que já estão inteiros na página. -->
 <link rel="stylesheet" href="/fixo/analise.css">
 
 <header data-ref="Abertura">
@@ -13,7 +15,7 @@
 </header>
 
 <!-- Opções lado a lado -->
-<section class="r">
+<section class="r" data-so-texto>
   <h2 data-ref="Título">Título principal</h2>
   <p class="sub" data-ref="Título > Contexto">Escolha uma. O texto escolhido entra em todos os formatos.</p>
   <div class="grade">
@@ -34,7 +36,9 @@
     <div class="texto" data-ref="Arte > Texto">
       <p class="onde">Formato vertical</p>
       <h3>O título está pequeno para o celular</h3>
-      <p>A proposta aumenta o título e o produto, sem mudar a composição.</p>
+      <p><b>Onde aparece:</b> no anúncio vertical, que já está no ar. <a href="https://example.com">Abrir o anúncio</a></p>
+      <p><b>Hoje:</b> o título ocupa menos da metade da largura e some na tela do celular.</p>
+      <p><b>Se usar a proposta:</b> o título e o produto crescem, e a composição continua igual. <b>Se manter:</b> nada muda.</p>
       <div class="ops">
         <div class="op" data-grupo="Arte" data-op="Usar a proposta" data-rec>Usar a proposta<small>Recomendada</small></div>
         <div class="op" data-grupo="Arte" data-op="Manter como está">Manter como está</div>
