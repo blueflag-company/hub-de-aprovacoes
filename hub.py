@@ -525,7 +525,8 @@ def acao(p,q):
             if b['estado'] in('usuario','ignorado'): b['estado']='ignorado' if q.get('v') else 'usuario'
         elif p=='visto':  # novidade lida: sai do aviso, sem contar como aprovação nem avisar a conversa. Vale só para esta versão
             u=b['versoes'][-1]
-            if q.get('v') and u.get('nov') and b['estado']=='usuario': u['visto']=True; b.pop('depois',None)
+            if q.get('n') and q['n']!=u['n']: pass  # abriu a versão anterior: a nova continua sendo novidade
+            elif q.get('v') and u.get('nov') and b['estado']=='usuario': u['visto']=True; b.pop('depois',None)
             else: u.pop('visto',None)
         elif p=='veredito':  # aprovado, reprovado ou observação: rascunho até a pessoa enviar
             if q.get('r') in VER: b['veredito']=q['r']
