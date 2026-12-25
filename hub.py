@@ -315,11 +315,72 @@ def trilha(x,H):
         g=math.atan2(d-b,c-a); t=min(16+w*3,math.hypot(c-a,d-b)*.6); s+='M'+'L'.join(f'{px:.1f} {py:.1f}' for px,py in((c-t*math.cos(g-.5),d-t*math.sin(g-.5)),(c,d),(c-t*math.cos(g+.5),d-t*math.sin(g+.5))))
     return s
 def contorno(c): return '#212833' if .299*int(c[1:3],16)+.587*int(c[3:5],16)+.114*int(c[5:7],16)>200 else '#fff'
+def riscado(T,H):
+    P=lambda x,c,w,o='':f'<path d="{trilha(x,H)}" stroke="{c}" stroke-width="{w}"{o}/>'
+    cor=lambda x:x.get('c','#1461ed'); return ''.join(P(x,cor(x),x['w'],' opacity=".4"') for x in T if x.get('m'))+''.join(P(x,contorno(cor(x)),x.get('w',8)+7) for x in T if not x.get('m'))+''.join(P(x,cor(x),x.get('w',8)) for x in T if not x.get('m'))
+def baixados():
+    """A pasta Downloads da pessoa, mesmo quando ela mudou de lugar."""
+    p=''
+    if os.name=='nt':
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as k: p=os.path.expandvars(winreg.QueryValueEx(k,'{374DE290-123F-4565-9164-39C4925E467B}')[0])
+        except OSError: pass
+    return p if os.path.isdir(p) else os.path.join(os.path.expanduser('~'),'Downloads')
+def papel(i):
+    """O item inteiro numa página só (/papel/ID), do jeito que a pessoa vê: escolhas marcadas, desenhos, números e, no fim, os comentários. É o que vira PDF. Não leva as respostas da conversa."""
+    b=le(i); v=len(b['versoes']); m=b.get('marcas',{}); e=lambda x:html.escape(str(x)); T=[x for x in b.get('desenho',[]) if x['v']==v]; H=max([x['h'] for x in T] or [2000])
+    J=json.dumps(m).replace('<','\\u003c')
+    I=sorted(b['itens'],key=lambda x:(-x['v'],x['n'])); txt=lambda x:x.get('novo') or x['texto']
+    pinos=''.join(f'<a class="pin" href="http://nota.invalid/{x["n"]}" style="left:min({x["x"]*100:.3f}%,1750px);top:max({x["y"]*100:.4f}%,50px)">{x["n"]}</a>' for x in I if x['v']==v)
+    L=[(x['n'],(f'Versão {x["v"]}. ' if x['v']!=v else '')+(x.get('ref') or 'Ponto solto'),txt(x)) for x in I]+[('','Comentário geral' if x['v']==v else f'Versão {x["v"]}. Comentário geral',txt(x)) for x in b['geral'] if not x.get('trocado')]
+    if b.get('rascunho','').strip(): L.append(('','Comentário geral',b['rascunho'].strip()))
+    lista='<section><h2>Comentários</h2>'+''.join(f'<div><b>{n}</b><p><small>{e(o)}</small>{e(t)}</p></div>' for n,o,t in L)+'</section>' if L else ''
+    return f"""<!doctype html><html lang="pt-BR"><meta charset="utf8"><title>{e(b['titulo'])}</title><style>
+@font-face{{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}}@font-face{{font-family:Inter;font-weight:500;src:url(/fixo/Inter-Medium.woff2)}}
+*{{margin:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}}html,body{{overflow:hidden;background:#EBEBEB}}
+#tudo{{width:1800px;transform-origin:0 0;font:400 26px/1.45 Inter,sans-serif;color:#212833}}#tela{{position:relative;width:1800px}}iframe{{display:block;width:1800px;height:900px;border:0}}svg{{position:absolute;left:0;top:0;width:100%;height:100%}}
+.pin{{position:absolute;width:46px;height:46px;margin-top:-46px;border-radius:23px 23px 23px 3px;background:#1461ED;color:#fff;border:3px solid #fff;font:500 20px/40px Inter;text-align:center;text-decoration:none}}
+section{{position:relative;background:#fff;padding:90px var(--m,96px) 100px;box-shadow:4px 4px #fff}}html:has(section),body:has(section){{background:#fff}}h2{{font-weight:400;font-size:56px;line-height:1.1;letter-spacing:-.025em;color:#1461ED;margin-bottom:44px}}section div{{display:grid;grid-template-columns:46px minmax(0,1100px);gap:28px;padding:28px 0;border-top:2px solid #EBEBEB}}section b{{font-weight:500;font-size:20px;line-height:46px;height:46px;border-radius:23px;text-align:center;color:#fff;background:#1461ED}}section b:empty{{background:none}}section p{{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:4px}}small{{display:block;font-size:21px;color:rgba(33,40,51,.68);margin-bottom:4px}}
+</style><div id="tudo"><div id="tela"><iframe src="/b/{e(i)}/v{v}/index.html" scrolling="no" sandbox="allow-same-origin"></iframe><svg viewBox="0 0 1800 {H}" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">{riscado(T,H)}</svg>{pinos}</div>{lista}</div>
+<script>const M={J},f=document.querySelector('iframe'),t=document.getElementById('tudo'),pg=document.head.appendChild(document.createElement('style'))
+function mede(){{const d=f.contentDocument;f.style.height=Math.max(d.body.scrollHeight,100)+'px';const m=parseFloat(f.contentWindow.getComputedStyle(d.body).paddingLeft);t.style.setProperty('--m',(m>=40&&m<=300?m:96)+'px');const h=t.offsetHeight,z=Math.min(.75,19000/h);t.style.transform=`scale(${{z}})`;document.body.style.height=Math.floor(h*z)+'px';pg.textContent=`@page{{size:${{1800*z}}px ${{Math.ceil(h*z)+1}}px;margin:0}}`}}
+onload=()=>{{const d=f.contentDocument;d.head.append(Object.assign(d.createElement('style'),{{textContent:'*{{-webkit-print-color-adjust:exact!important;animation:none!important;transition:none!important}}'}}));d.querySelectorAll('img').forEach(i=>i.loading='eager');d.querySelectorAll('[data-op]').forEach(o=>o.classList.toggle('on',M[o.dataset.grupo]==o.dataset.op));d.querySelectorAll('a[href]').forEach(a=>{{if(!/^(https?|mailto):$/.test(a.protocol)||a.host==location.host)a.removeAttribute('href')}});mede();document.fonts.ready.then(mede);d.fonts.ready.then(mede);for(const q of[300,1200,2500])setTimeout(mede,q)}}</script></html>"""
+def notas(B,I):
+    """Troca os números do PDF, que o navegador grava como links, por notas de verdade: abrem com um clique, ou ao passar o mouse, no leitor de PDF. Os objetos novos entram no fim do arquivo, como o formato prevê."""
+    N={x['n']:x for x in I}; novo={}; h=lambda t:b'<'+(b'\xfe\xff'+t.encode('utf-16-be','replace')).hex().encode()+b'>'
+    for o in re.finditer(rb'\n(\d+) 0 obj\n(<</Type /Annot\b.*?>>)\nendobj',B,re.S):
+        q=re.search(rb'/URI \(http://nota\.invalid/(\d+)\)',o[2]); r=re.search(rb'/Rect (\[[^\]]+\])',o[2])
+        if not q or not r or int(q[1]) not in N: continue
+        x=N[int(q[1])]; k=re.search(rb'/StructParent \d+',o[2]); t=(x['ref']+'\n' if x.get('ref') else '')+(x.get('novo') or x['texto'])
+        novo[int(o[1])]=b'<</Type /Annot /Subtype /Text /Name /Comment /F 28 /Open false /C [0.078 0.38 0.929] /CA 1 /Rect '+r[1]+b' /T '+h(f'Comentário {x["n"]}')+b' /Contents '+h(t)+b' /NM '+h(f'comentario-{x["n"]}')+b' /AP <</N @AP 0 R>> '+(k[0] if k else b'')+b'>>'
+    a=re.search(rb'trailer\s*<<(.*?)>>\s*startxref\s+(\d+)\s+%%EOF\s*$',B,re.S)
+    if not novo or not a: return B
+    n=int(re.search(rb'/Size (\d+)',a[1])[1]); ob={k:v.replace(b'@AP',str(n).encode()) for k,v in novo.items()}; ob[n]=b'<</Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 0>>\nstream\n\nendstream'  # o número já está desenhado na página
+    B=B.rstrip()+b'\n'; X=b'xref\n'
+    for k in sorted(ob): X+=f'{k} 1\n{len(B):010d} 00000 n \n'.encode(); B+=f'{k} 0 obj\n'.encode()+ob[k]+b'\nendobj\n'
+    return B+X+b'trailer\n<<'+re.sub(rb'/Size \d+',f'/Size {n+1}'.encode(),a[1])+b'\n/Prev '+a[2]+b'>>\nstartxref\n'+str(len(B)).encode()+b'\n%%EOF\n'
+def exporta(q):
+    """Grava o item em PDF na pasta Downloads, com o nome dele. Nunca grava por cima de outro arquivo."""
+    b=le(q['id']); n=navegador()
+    if not n: return dict(erro='Para exportar em PDF, este computador precisa do Chrome ou do Edge.')
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        a=os.path.join(t,'item.pdf')
+        try: subprocess.run([n,'--headless=new','--disable-gpu','--no-first-run','--no-pdf-header-footer','--virtual-time-budget=8000',f'--user-data-dir={os.path.join(t,"p")}',f'--print-to-pdf={a}',f'{URL}/papel/{b["id"]}'],capture_output=True,timeout=90,creationflags=0x08000000 if os.name=='nt' else 0)
+        except (OSError,subprocess.TimeoutExpired): pass
+        if not os.path.exists(a): return dict(erro='O navegador não conseguiu gerar o PDF. Tente de novo.')
+        B=notas(open(a,'rb').read(),[x for x in b['itens'] if x['v']==len(b['versoes'])])
+    d=baixados(); os.makedirs(d,exist_ok=True); nome=re.sub(r'\s+',' ',re.sub(r'[<>:"/\\|?*\x00-\x1f]',' ',b['titulo'])).strip(' .')[:120] or 'Item'; k=1
+    while True:
+        f=nome+(f' ({k})' if k>1 else '')+'.pdf'
+        try:
+            with open(os.path.join(d,f),'xb') as g: g.write(B)
+            return dict(nome=f)
+        except FileExistsError: k+=1
 def camada(i,q):
     """Página só com o layout e o desenho por cima (/desenho/ID?v=1&y=0): é o que vira imagem."""
     b=le(i); v=int(q.get('v',[len(b['versoes'])])[0]); y=int(q.get('y',[0])[0]); T=[x for x in b.get('desenho',[]) if x['v']==v and x['estado']!='rascunho']; H=max([x['h'] for x in T] or [2000])
-    P=lambda x,c,w,o='':f'<path d="{trilha(x,H)}" stroke="{c}" stroke-width="{w}"{o}/>'
-    cor=lambda x:x.get('c','#1461ed'); s=''.join(P(x,cor(x),x['w'],' opacity=".4"') for x in T if x.get('m'))+''.join(P(x,contorno(cor(x)),x.get('w',8)+7) for x in T if not x.get('m'))+''.join(P(x,cor(x),x.get('w',8)) for x in T if not x.get('m'))
+    s=riscado(T,H)
     return f'<!doctype html><meta charset="utf8"><title>Desenho</title><style>*{{margin:0}}body{{overflow:hidden;background:#EBEBEB}}div{{position:relative;width:1800px;height:{H}px;margin-top:-{y}px}}iframe,svg{{position:absolute;left:0;top:0;width:1800px;height:{H}px;border:0}}</style><div><iframe src="/b/{i}/v{v}/index.html" scrolling="no" sandbox="allow-same-origin"></iframe><svg viewBox="0 0 1800 {H}" fill="none" stroke-linecap="round" stroke-linejoin="round">{s}</svg></div>'
 def novos(bs,tudo=False,F=None):
     o=[]
@@ -538,7 +599,7 @@ def atualizar(a=None):
         os.makedirs(os.path.dirname(f),exist_ok=True); open(f+'.tmp','wb').write(c); os.replace(f+'.tmp',f); mudou.append(n)
     open(va,'w').write(sha)
     if a: print('atualizado: '+(', '.join(mudou) or 'nada mudou nos arquivos'))
-NOVA=dict(sha='')
+mimetypes.add_type('image/webp','.webp'); NOVA=dict(sha='')
 def instalada():
     try: return open(os.path.join(AQUI,'.versao')).read().strip()
     except OSError: return ''
@@ -684,6 +745,9 @@ class H(BaseHTTPRequestHandler):
         if p.startswith('/desenho/'):
             try: return s.sai(200,camada(p[9:],up.parse_qs(up.urlparse(s.path).query)),'text/html; charset=utf-8')
             except (KeyError,ValueError): return s.sai(404,'{}')
+        if p.startswith('/papel/'):
+            try: return s.sai(200,papel(p[7:]),'text/html; charset=utf-8')
+            except (KeyError,ValueError,OSError): return s.sai(404,'{}')
         if p.startswith('/b/') and not p.endswith('.json'): return s.arquivo(DADOS,p[3:],True)
         s.sai(404,'{}')
     def do_POST(s):
@@ -691,7 +755,7 @@ class H(BaseHTTPRequestHandler):
         if not s.host() or s.headers.get('Origin') not in(URL,f'http://127.0.0.1:{PORTA}') or 'json' not in s.headers.get('Content-Type',''): return s.sai(403,'{}')
         try:
             q=json.loads(s.rfile.read(min(int(s.headers['Content-Length']),200000))); p=s.path.replace('/api/','')
-            s.sai(200,mexe_espaco(p[7:],q) if p.startswith('espaco/') else abrir(q) if p=='abrir' else acao(p,q))
+            s.sai(200,mexe_espaco(p[7:],q) if p.startswith('espaco/') else abrir(q) if p=='abrir' else exporta(q) if p=='pdf' else acao(p,q))
         except OSError as e: s.sai(409,dict(erro='aberto em outro programa' if p.startswith('espaco/') else str(e)))
         except (KeyError,IndexError,ValueError,TypeError) as e: s.sai(400,dict(erro=str(e)))
 def no_ar():

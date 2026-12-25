@@ -3,30 +3,64 @@
 <meta charset="utf8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hub de Aprovações</title>
-<!-- /abrir#conversa/item: mostra o item no aplicativo do Board ou, sem ele, nesta aba. Quem chama o aplicativo é o hub.py, sempre no mesmo endereço, sem o nome de nada. -->
+<link rel="icon" href="/fixo/favicon.ico">
+<!-- /abrir#conversa/item: mostra o item no aplicativo do Board ou, sem ele, nesta aba. Quem chama o aplicativo é o hub.py, sempre no mesmo endereço, sem o nome de nada.
+     O desenho é o da página do Board que abre um link no aplicativo (src/noapp.html e src/noapp.js, no código do Board). Se ela mudar lá, trazer para cá. -->
 <style>
-@font-face{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}
+@font-face{font-family:Inter;src:local('SuisseIntl-Regular'),local('Suisse Intl Regular'),url(/fixo/Inter-Regular.woff2)}
+:root{color-scheme:light;--ease:cubic-bezier(.16,1,.3,1);--blue:#1461ed;--blue-press:#0f4fc4;--bg:#ebebeb;--panel:#fff;--txt:#212833;--mut:rgba(33,40,51,.66);--tri:rgba(33,40,51,.06);--tri-2:rgba(33,40,51,.1);--logo:#1461ed}
+html[data-tema=escuro]{color-scheme:dark;--bg:#212833;--panel:#2d3541;--txt:#f1f4f8;--mut:rgba(241,244,248,.641);--tri:rgba(241,244,248,.08);--tri-2:rgba(241,244,248,.14);--logo:#fff}
 *{box-sizing:border-box;margin:0}
-body{min-height:100vh;display:grid;place-content:center;justify-items:start;gap:28px;padding:40px;background:#EBEBEB;color:#212833;font:400 16px/1.5 Inter,sans-serif;visibility:hidden}
-body.on{visibility:visible;animation:e .3s cubic-bezier(.65,0,.35,1)}@keyframes e{from{opacity:0;transform:translateY(12px)}}
-h1{max-width:640px;font-size:clamp(32px,4.4vw,48px);line-height:1.05;font-weight:400;letter-spacing:-.03em;color:#1461ED;text-wrap:balance}
-div{display:flex;flex-wrap:wrap;gap:10px}
-a{padding:9px 20px;border:1.5px solid #1461ED;border-radius:99px;color:#1461ED;text-decoration:none;cursor:pointer;transition:background-color .25s,color .25s}a:hover,a:focus-visible{background:#1461ED;color:#fff}
-html[data-tema=escuro]{color-scheme:dark}html[data-tema=escuro] body{background:#212833;color:#f1f4f8}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body{font-family:Inter,system-ui,sans-serif;color:var(--txt);background:var(--bg);-webkit-font-smoothing:antialiased}
+#link{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden auto;scrollbar-width:none;padding:24px 20px;--cx:min(620px,100vw - 40px);--fo:min(960px,152vw,100dvh)}
+.cx{position:relative;margin:auto;width:var(--cx)}
+.fo{position:absolute;left:50%;top:50%;width:var(--fo);height:var(--fo);max-width:none;margin:calc(var(--fo)*-.5) 0 0 calc(var(--fo)*-.5);object-fit:contain;pointer-events:none;will-change:transform}
+.bx{position:relative;padding:clamp(32px,7dvh,64px) 60px clamp(34px,7.4dvh,68px);border-radius:10px;background:var(--panel);text-align:center}
+.bx>svg{display:block;width:100%;translate:2.2% 0;height:auto;margin-bottom:clamp(28px,6.4dvh,60px)}.bx>svg,.bx>svg *{fill:var(--logo)}
+h1{font-weight:400;font-size:36px;letter-spacing:-.025em;line-height:1.12;text-wrap:balance}
+p{margin-top:14px;font-size:16px;line-height:1.5;color:var(--mut);text-wrap:balance}
+.bts{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:clamp(24px,4.4dvh,40px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:52px;border:0;border-radius:9999px;padding:1px 32px 0;font:inherit;font-size:16px;line-height:1;white-space:nowrap;cursor:pointer;background:var(--tri);color:var(--txt);transition:background .2s var(--ease)}
+.btn:hover{background:var(--tri-2)}
+.btn.primary{background:var(--blue);color:#fff}.btn.primary:hover{background:var(--blue-press)}
+.btn:focus{outline:0}.btn:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+html[data-tema=escuro] .btn:focus-visible{outline-color:#fff}
+.fo{animation:brota .9s var(--ease) backwards}.bx{animation:sobe .6s var(--ease) both}
+@keyframes sobe{from{opacity:0;transform:translateY(16px)}}
+@keyframes brota{from{opacity:0;scale:.92;rotate:-6deg}}
+@media (max-width:620px){#link{--fo:min(172vw,100dvh)}.bx{padding:32px 26px 34px}h1{font-size:28px}.bts{flex-direction:column}.btn{width:100%}}
+@media (min-height:540px){#link{overflow:hidden}}
+@media (prefers-reduced-motion:reduce){.fo,.bx{animation:none}}
+body:not(.on){visibility:hidden}body:not(.on) *{animation:none!important}a.btn{text-decoration:none}
 </style>
-<h1 role="status"></h1>
-<div><a id="app" href="#">Abrir no aplicativo</a><a id="aqui">Abrir no navegador</a></div>
+<main id="link"><div class="cx"><img class="fo" alt="" hidden><div class="bx">
+  <svg viewBox="100 90 1794 373.51" focusable="false"><path fill="#1461ed" fill-rule="nonzero" d="M 1853.828125 90 C 1864.972656 90 1874 99.027344 1874 110.171875 C 1874 121.320312 1864.972656 130.34375 1853.828125 130.34375 C 1842.679688 130.34375 1833.652344 121.320312 1833.652344 110.171875 C 1833.652344 99.027344 1842.679688 90 1853.828125 90 M 1853.828125 124.582031 C 1861.925781 124.582031 1867.90625 118.058594 1867.90625 110.171875 C 1867.90625 102.289062 1861.925781 95.761719 1853.828125 95.761719 C 1845.722656 95.761719 1839.742188 102.289062 1839.742188 110.171875 C 1839.742188 118.058594 1845.722656 124.582031 1853.828125 124.582031 M 1845.941406 99.296875 L 1854.425781 99.296875 C 1860.082031 99.296875 1862.796875 101.746094 1862.796875 106.042969 C 1862.796875 109.628906 1860.40625 111.695312 1857.414062 112.078125 L 1862.796875 121.046875 L 1857.578125 121.046875 L 1852.464844 112.292969 L 1850.726562 112.292969 L 1850.726562 121.046875 L 1845.941406 121.046875 Z M 1850.726562 108.488281 L 1854.367188 108.488281 C 1856.488281 108.488281 1858.011719 108.105469 1858.011719 105.769531 C 1858.011719 103.375 1855.675781 103.105469 1853.882812 103.105469 L 1850.726562 103.105469 Z M 1850.726562 108.488281 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 1052.019531 238.691406 L 1064.199219 175.257812 L 1154.53125 175.257812 L 1169.246094 99.136719 L 997.71875 99.136719 L 928.703125 454.371094 L 1009.898438 454.371094 L 1036.792969 314.816406 L 1122.050781 314.816406 L 1137.273438 238.691406 Z M 1052.019531 238.691406 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 1192.539062 378.25 L 1192.539062 365.730469 L 1224.886719 358.835938 L 1275.410156 99.136719 L 1194.214844 99.136719 L 1125.195312 454.371094 L 1286.789062 454.371094 L 1309.933594 378.25 Z M 1192.539062 378.25 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 1311.53125 454.371094 L 1395.605469 454.371094 L 1421.996094 365.558594 L 1471.222656 365.558594 L 1463.101562 454.371094 L 1547.183594 454.371094 L 1570.527344 99.136719 L 1426.21875 99.136719 Z M 1473.875 188.960938 L 1480.980469 150.390625 L 1495.464844 150.390625 L 1488.363281 188.960938 L 1478.328125 289.441406 L 1444.832031 289.441406 Z M 1473.875 188.960938 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 1814.726562 224.484375 C 1816.757812 214.839844 1818.277344 200.121094 1818.277344 186.421875 C 1818.277344 138.210938 1799.5 90 1726.929688 90 C 1668.570312 90 1631.015625 120.957031 1606.148438 191.496094 C 1588.894531 240.214844 1578.746094 304.15625 1578.746094 352.875 C 1578.746094 377.234375 1581.285156 401.085938 1587.882812 419.859375 C 1597.523438 446.757812 1615.285156 463.503906 1644.210938 463.503906 C 1679.226562 463.503906 1694.960938 438.128906 1713.476562 395.878906 L 1732.464844 395.878906 L 1701.769531 454.371094 L 1764.992188 454.371094 L 1802.035156 262.542969 L 1692.929688 262.542969 L 1677.199219 333.589844 L 1719.316406 333.589844 C 1713.230469 366.070312 1702.574219 387.382812 1682.78125 387.382812 C 1672.628906 387.382812 1666.539062 381.292969 1663.496094 372.664062 C 1661.464844 367.082031 1660.957031 360.992188 1660.957031 351.351562 C 1660.957031 313.796875 1668.570312 252.394531 1685.824219 204.691406 C 1693.4375 183.882812 1702.574219 166.121094 1721.347656 166.121094 C 1734.039062 166.121094 1739.109375 174.746094 1739.109375 190.988281 C 1739.109375 199.617188 1737.585938 212.8125 1735.050781 224.484375 Z M 1814.726562 224.484375 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 304.007812 237.675781 C 311.113281 225.496094 315.171875 209.765625 315.171875 192.003906 C 315.171875 170.6875 311.113281 153.433594 302.992188 139.222656 C 287.765625 112.328125 256.304688 99.136719 211.136719 99.136719 L 100 99.136719 L 100 454.371094 L 211.136719 454.371094 C 256.304688 454.371094 287.765625 441.175781 302.992188 414.277344 C 311.113281 400.070312 315.171875 382.8125 315.171875 361.5 C 315.171875 343.738281 311.113281 326.488281 304.007812 314.304688 C 293.855469 297.054688 276.601562 284.136719 239.558594 284.136719 L 239.558594 267.847656 C 275.082031 267.847656 293.855469 254.929688 304.007812 237.675781 M 226.871094 366.574219 C 221.792969 375.203125 213.675781 378.25 200.988281 378.25 L 181.195312 378.25 L 181.195312 312.273438 L 200.988281 312.273438 C 212.660156 312.273438 221.792969 316.84375 226.871094 325.46875 C 229.914062 330.546875 231.4375 337.140625 231.4375 344.753906 C 231.4375 353.890625 230.421875 360.488281 226.871094 366.574219 M 226.871094 228.03125 C 221.792969 236.660156 212.660156 241.226562 200.988281 241.226562 L 181.195312 241.226562 L 181.195312 175.257812 L 200.988281 175.257812 C 213.675781 175.257812 221.792969 178.300781 226.871094 186.929688 C 230.421875 193.019531 231.4375 199.617188 231.4375 208.75 C 231.4375 216.359375 229.914062 222.960938 226.871094 228.03125 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 383.972656 378.25 L 383.972656 365.730469 L 415.777344 358.949219 L 415.777344 99.136719 L 334.582031 99.136719 L 334.582031 454.371094 L 496.535156 454.371094 L 496.535156 378.25 Z M 383.972656 378.25 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 644.664062 355.410156 C 644.664062 374.695312 634.003906 387.382812 618.273438 387.382812 C 602.539062 387.382812 591.378906 374.1875 591.378906 355.410156 L 591.378906 99.136719 L 510.179688 99.136719 L 510.179688 355.410156 C 510.179688 422.398438 551.285156 463.507812 618.273438 463.507812 C 684.246094 463.507812 725.859375 421.890625 725.859375 355.410156 L 725.859375 99.136719 L 644.664062 99.136719 Z M 644.664062 355.410156 "></path><path fill="#1461ed" fill-rule="nonzero" d="M 831.261719 314.816406 L 916.515625 314.816406 L 916.515625 238.691406 L 831.261719 238.691406 L 831.261719 175.253906 L 921.59375 175.253906 L 921.59375 99.136719 L 750.0625 99.136719 L 750.0625 454.371094 L 903.578125 454.371094 L 918.523438 378.25 L 831.261719 378.25 Z M 831.261719 314.816406 "></path></svg>
+  <h1>Este link abre no aplicativo</h1>
+  <p>Se o aplicativo não abrir sozinho, escolha onde continuar.</p>
+  <div class="bts"><button class="btn primary" type="button" id="app">Abrir no aplicativo</button><a class="btn" id="nav">Abrir no navegador</a></div>
+</div></div></main>
 <script>
 try{if(localStorage.hubTema=='escuro')document.documentElement.dataset.tema='escuro'}catch(e){}
-const alvo=location.hash.slice(1),id=alvo.split('/')[1]||'',h=document.querySelector('h1'),aqui='/'+(alvo?'#'+alvo:'')
-const diz=t=>{h.textContent=t;document.body.classList.add('on')}
-document.getElementById('aqui').href=aqui
+const alvo=location.hash.slice(1),id=alvo.split('/')[1]||'',aqui='/'+(alvo?'#'+alvo:''),nav=document.getElementById('nav'),mostra=()=>document.body.classList.add('on')
+nav.href=aqui
 async function abre(){let r={};try{r=await(await fetch('/api/abrir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})})).json()}catch(e){}
   if(!r.app)return location.replace(aqui)
-  history.replaceState({feito:1},'');diz('Aberto no aplicativo do Board.')}
-document.getElementById('app').onclick=e=>{e.preventDefault();abre()}
+  history.replaceState({feito:1},'');mostra()}
+document.getElementById('app').onclick=abre
 // aba recarregada ou restaurada pelo navegador não chama o aplicativo de novo
-history.state?.feito?diz('Este item abre no aplicativo do Board.'):abre()
+history.state?.feito?mostra():abre()
+// a forma muda a cada vez, sem repetir a última, e gira com o mouse
+;(function () {
+  var im = document.querySelector('.fo'), l = ['001', '019', '098', '120', '147', '170', '204', '223', '232', '240'], u = '';
+  try { u = localStorage.getItem('hubForma') || ''; } catch (e) {}
+  l = l.filter(function (x) { return x !== u; }); u = l[Math.floor(Math.random() * l.length)]; try { localStorage.setItem('hubForma', u); } catch (e) {}
+  im.onload = function () { im.hidden = false; }; im.src = '/fixo/forma-' + u + '.webp';
+  if (!matchMedia('(hover:hover) and (pointer:fine)').matches || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  var x = 0, y = 0, ax = 0, ay = 0, q = 0, t0 = 0, anda = function (t) { var k = 1 - Math.exp(-Math.min(50, t - (t0 || t - 16)) / 160); t0 = t; ax += (x - ax) * k; ay += (y - ay) * k;
+    im.style.transform = 'perspective(1100px) rotateX(' + (-ay * 16).toFixed(2) + 'deg) rotateY(' + (ax * 18).toFixed(2) + 'deg) rotateZ(' + (ax * 12 + ay * 5).toFixed(2) + 'deg)';
+    if (Math.abs(x - ax) + Math.abs(y - ay) > .002) q = requestAnimationFrame(anda); else { q = 0; t0 = 0; } }, gira = function (nx, ny) { x = nx; y = ny; if (!q) q = requestAnimationFrame(anda); };
+  document.documentElement.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') gira(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
+  document.documentElement.addEventListener('mouseleave', function () { gira(0, 0); });
+})()
 </script>
 </html>
