@@ -1,8 +1,10 @@
 /* Visual padrão das análises do Hub de Aprovações. Toda análise usa este arquivo: <link rel="stylesheet" href="/fixo/analise.css">
    Cores: #1461ED, #212833, #FFFFFF, #EBEBEB. Sem sombra, sem degradê. A página tem sempre 1800 px de largura e o hub ajusta à tela. */
-@font-face{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}
-@font-face{font-family:Inter;font-weight:500;src:url(/fixo/Inter-Medium.woff2)}
+@font-face{font-family:Inter;src:local('SuisseIntl-Regular'),local('Suisse Intl Regular'),url(/fixo/Inter-Regular.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:local('SuisseIntl-SemiBold'),local('Suisse Intl SemiBold'),url(/fixo/Inter-Medium.woff2)}
 *{box-sizing:border-box;margin:0;padding:0}
+html{font-synthesis-weight:none}
+h1,h2,h3{word-spacing:.05em}
 body{width:1800px;background:#EBEBEB;color:#212833;font:400 25px/1.45 Inter,sans-serif;padding:110px 150px 170px;-webkit-font-smoothing:antialiased}
 h1{font-size:60px;line-height:1.12;font-weight:400;letter-spacing:-.025em;text-wrap:balance}
 h2{font-size:48px;line-height:1.15;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
@@ -62,4 +64,3 @@ html[data-tema=escuro] .op.on::before{background-color:#fff}
 html[data-tema=escuro] td{border-color:#212833}
 html[data-tema=escuro] :is(.sub,figcaption,.onde,th,.op:not(.on) small){color:rgba(241,244,248,.641)}
 html[data-tema=escuro] img{background:#fff}
-html[data-tema=escuro] .bt{-webkit-text-stroke-width:.4px}

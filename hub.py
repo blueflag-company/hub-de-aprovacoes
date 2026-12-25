@@ -337,7 +337,7 @@ def papel(i):
     if b.get('rascunho','').strip(): L.append(('','Comentário geral',b['rascunho'].strip()))
     lista='<section><h2>Comentários</h2>'+''.join(f'<div><b>{n}</b><p><small>{e(o)}</small>{e(t)}</p></div>' for n,o,t in L)+'</section>' if L else ''
     return f"""<!doctype html><html lang="pt-BR"><meta charset="utf8"><title>{e(b['titulo'])}</title><style>
-@font-face{{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}}@font-face{{font-family:Inter;font-weight:500;src:url(/fixo/Inter-Medium.woff2)}}
+@font-face{{font-family:Inter;src:local('SuisseIntl-Regular'),local('Suisse Intl Regular'),url(/fixo/Inter-Regular.woff2)}}@font-face{{font-family:Inter;font-weight:500;src:local('SuisseIntl-SemiBold'),local('Suisse Intl SemiBold'),url(/fixo/Inter-Medium.woff2)}}
 *{{margin:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}}html,body{{overflow:hidden;background:#EBEBEB}}
 #tudo{{width:1800px;transform-origin:0 0;font:400 26px/1.45 Inter,sans-serif;color:#212833}}#tela{{position:relative;width:1800px}}iframe{{display:block;width:1800px;height:900px;border:0}}svg{{position:absolute;left:0;top:0;width:100%;height:100%}}
 .pin{{position:absolute;width:46px;height:46px;margin-top:-46px;border-radius:23px 23px 23px 3px;background:#1461ED;color:#fff;border:3px solid #fff;font:500 20px/40px Inter;text-align:center;text-decoration:none}}
