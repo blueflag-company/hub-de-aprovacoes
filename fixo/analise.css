@@ -1,9 +1,9 @@
 /* Visual padrão das análises do Hub de Aprovações. Toda análise usa este arquivo: <link rel="stylesheet" href="/fixo/analise.css">
    Cores: #1461ED, #212833, #FFFFFF, #EBEBEB. Sem sombra, sem degradê. A página tem sempre 1800 px de largura e o hub ajusta à tela. */
-@font-face{font-family:DM;src:url(/fixo/DMSans-Regular.ttf)}
-@font-face{font-family:DM;font-weight:500;src:url(/fixo/DMSans-Medium.ttf)}
+@font-face{font-family:Inter;src:url(/fixo/Inter-Regular.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:url(/fixo/Inter-Medium.woff2)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{width:1800px;background:#EBEBEB;color:#212833;font:400 25px/1.45 DM,sans-serif;padding:110px 150px 170px;-webkit-font-smoothing:antialiased}
+body{width:1800px;background:#EBEBEB;color:#212833;font:400 25px/1.45 Inter,sans-serif;padding:110px 150px 170px;-webkit-font-smoothing:antialiased}
 h1{font-size:60px;line-height:1.12;font-weight:400;letter-spacing:-.025em;text-wrap:balance}
 h2{font-size:48px;line-height:1.15;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
 h3{font-size:32px;line-height:1.25;font-weight:500;letter-spacing:-.01em;text-wrap:balance}

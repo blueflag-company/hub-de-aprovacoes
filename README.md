@@ -48,9 +48,9 @@ Regras:
 - **Novidade não cobra.** Depois que a pessoa respondeu, uma versão ou resposta sem escolha em aberto aparece como "Novidade para ver", sem número. A pessoa pode marcar como lido: isso não é aprovação, e a conversa não é avisada. Se você precisa do ok dela, publique com `--pede-ok` ou rode `pedir-ok ID`.
 - **Respondeu tudo, fechou.** Quem aprovou, ou fez todas as escolhas, sem comentar, não recebe aviso quando você responde que recebeu. A dúvida escrita na resposta não cobra: publique em item novo.
 - **Comentário também é resposta.** Se a pessoa comentou em cima de uma pergunta em vez de marcar a caixinha, a pergunta conta como respondida e o item não volta a cobrar. O hub avisa você em `AVISO`: se o comentário não decide, publique um item novo só com essa dúvida.
-- **Resposta do item**: a pessoa marca Aprovado, Reprovado ou Observação e aperta Enviar. Chega na linha `resposta:` e vale só para aquele item. Reprovado: não siga com a versão, e a próxima volta a cobrar. Observação: não aprovou nem reprovou.
+- **Resposta do item**: quatro botões sempre à vista na barra: Tudo aprovado, Resto aprovado, Reprovado e Observação. Um clique marca, e só segue quando a pessoa aperta Enviar. Chega na linha `resposta:` e vale só para aquele item. Reprovado: não siga com a versão, e a próxima volta a cobrar. Observação: não aprovou nem reprovou.
 - **Desenhar**: caneta, marca-texto, seta, retângulo, círculo e borracha, com cor, espessura e suavização. Segurar parado no fim do traço deixa a linha reta, e as pontas podem ser arrastadas até o envio. Shift trava o ângulo.
-- **O que não comentei**: na barra de resposta do item, ao lado de "Sua resposta", a pessoa diz se o resto está ok ou não está ok (opções "Está ok" e "Precisa mudar"). Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "está ok", o ok vale: a sua resposta e a próxima versão, com os ajustes, não cobram de novo, nem com `--pede-ok`. Se você mudou algo além do que ela comentou, avise e rode `pedir-ok ID`. Com "não está ok", a próxima versão volta a cobrar.
+- **Resto aprovado**: a pessoa aprova o que não comentou. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "está ok", o ok vale: a sua resposta e a próxima versão, com os ajustes, não cobram de novo, nem com `--pede-ok`. Se você mudou algo além do que ela comentou, avise e rode `pedir-ok ID`. Com "não está ok", a próxima versão volta a cobrar.
 - **Editar e reenviar**: a pessoa pode corrigir o que já enviou. Se a conversa ainda não leu, o texto só é trocado. Se já leu, chega como `CORREÇÃO, vale só este texto: ... (substitui: "...")`: siga o novo e desfaça o que veio do antigo.
 - **Ver depois** (ícone de relógio) é lembrete da pessoa: deixa o item cinza, continua esperando e a conversa não é avisada.
 - No clique normal, a imagem cresce de leve com o mouse em cima e abre maior no clique. Publique a imagem em tamanho bom.
@@ -63,9 +63,9 @@ Regras:
 
 ## Para quem encaixa o hub em outro programa
 
-- `http://localhost:4747/#encaixe&tema=claro&margem=40` abre sem menu, logo e caminho. `tema` é `claro` ou `escuro`; `margem` é a distância da borda, em pixels, e pode faltar. Com `&conversa=ID` e `&item=ID` abre direto ali; com `&pagina=historico`, no Histórico e espaço. O endereço acompanha a pessoa, e mudar o endereço muda a tela.
+- `http://localhost:4747/#encaixe&tema=claro&margem=40` abre sem menu, logo e caminho. `tema` é `claro` ou `escuro`; `margem` é a distância da borda, em pixels, e pode faltar. Com `&conversa=ID` e `&item=ID` abre direto ali; com `&pagina=historico`, no Histórico e espaço. O endereço acompanha a pessoa, e mudar o endereço muda a tela. Encaixado, usa a letra Suisse Intl se ela estiver instalada no computador; ela é paga e não vem com o hub, que sem ela usa a Inter.
 - `GET /conversas` devolve `[{"id","nome","espera"}]`: as conversas e quantos itens esperam resposta, sem nada do conteúdo. Só responde ao próprio computador, e nenhum outro site consegue ler.
 
 ## Créditos
 
-Fonte DM Sans, sob a SIL Open Font License (`fixo/DMSans-OFL.txt`). O logo e a marca BLUEFLAG são da BLUEFLAG.
+Fonte Inter, sob a SIL Open Font License (`fixo/Inter-OFL.txt`). O logo e a marca BLUEFLAG são da BLUEFLAG.

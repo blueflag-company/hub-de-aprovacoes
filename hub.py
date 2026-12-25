@@ -18,7 +18,7 @@
 import sys,os,json,re,time,socket,math,html,html.parser,shutil,argparse,subprocess,threading,unicodedata,mimetypes,urllib.parse as up,urllib.request as ur,zipfile,io,tempfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 AQUI=os.path.dirname(os.path.abspath(__file__)); DADOS=os.path.join(AQUI,'dados'); PORTA=int(os.environ.get('HUB_PORTA') or 4747); URL=f'http://localhost:{PORTA}'
-os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/ttf','.ttf')
+os.makedirs(DADOS,exist_ok=True); mimetypes.add_type('text/css','.css'); mimetypes.add_type('font/woff2','.woff2')
 REPO='blueflag-company/hub-de-aprovacoes'
 agora=lambda:time.strftime('%Y-%m-%d %H:%M')
 slug=lambda t:re.sub(r'[^a-z0-9]+','-',unicodedata.normalize('NFKD',t).encode('ascii','ignore').decode().lower()).strip('-')[:60]
@@ -121,7 +121,7 @@ def entra(b,guarda_marcas):
         m={g:o for g,o in novas.items() if (g,o) in ops or(g.endswith(RESTO) and(g.startswith('Item inteiro') or g[:-len(RESTO)] in T))}
         sumiu=do_resto({g:o for g,o in novas.items() if g.endswith(RESTO) and g not in m})  # a seção mudou de nome ou saiu: vira texto, para não se perder
         if sumiu: b['rascunho']=(b.get('rascunho','').rstrip()+f"\nNa v{b['versoes'][-1]['n']}, o que não comentei {sumiu}").strip()
-    b['versoes'].append(v); b['marcas']=m; b['marcas_env']={}
+    b['versoes'].append(v); b['marcas']=m; b['marcas_env']={}; b.pop('antes',None)
 escuta=lambda chat_id:os.path.join(DADOS,'.escuta-'+chat_id)
 def ouvindo(chat_id):
     try: return time.time()-os.path.getmtime(escuta(chat_id))<15
@@ -186,7 +186,7 @@ def publicar(a):
         else:
           b.pop('espera',None)
           velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()),**extra)]; b['estado']=b['estado'] if troca_v else 'usuario'
-          if not troca_v: b['marcas']={}; b['marcas_env']={}
+          if not troca_v: b['marcas']={}; b['marcas_env']={}; b.pop('antes',None)
           grava(b)
     garantir()
     if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
@@ -542,6 +542,19 @@ def acao(p,q):
         elif p=='versao':
             if b.get('espera'): entra(b,True); b['estado']='usuario'
         elif p=='marca': b['marcas']={str(k)[:500]:str(v)[:500] for k,v in list(dict(q['marcas']).items())[:200] if v}
+        elif p=='responde':  # um clique: tudo aprovado, resto aprovado, reprovado ou observação. Rascunho até enviar; r vazio desmarca e volta ao que foi enviado
+            m,e=b.setdefault('marcas',{}),b.setdefault('marcas_env',{}); so=lambda d:{k:v for k,v in d.items() if k.endswith(RESTO)}
+            if q.get('r') in('tudo','resto','reprovado','observacao'):
+                b.setdefault('antes',so(e))
+                for k in so(m): m.pop(k)
+                b.pop('veredito',None)
+                if q['r']=='resto': m['Item inteiro'+RESTO]='está ok'; e.pop('Item inteiro'+RESTO,None)
+                else: b['veredito']='aprovado' if q['r']=='tudo' else q['r']
+            else:
+                a=b.pop('antes',None); b.pop('veredito',None)
+                if a is not None: e.update(a)
+                for k in so(m): m.pop(k)
+                m.update(so(e))
         elif p=='enviar':
             if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
             for x in b['itens']+b.get('desenho',[]):
@@ -553,6 +566,7 @@ def acao(p,q):
             b['marcas_env']=dict(m); b['versoes'][-1].update(resto_nao=any(v!='está ok' for v in res.values()),resto_ok=bool(res) and all(v=='está ok' for v in res.values()))
             if t: b['geral'].append(dict(v=len(b['versoes']),texto=t,em=agora(),estado='enviado'))
             b['rascunho']=''; b['estado']='enviado'; b.pop('depois',None); b['versoes'][-1]['env']=True; b.pop('resp',None)
+            if b.pop('antes',None) is not None: b['versoes'][-1].pop('resp',None)  # respondeu de novo: vale só a última
             if b.get('veredito'): b['resp']=b['versoes'][-1]['resp']=b.pop('veredito')
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
