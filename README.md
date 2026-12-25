@@ -52,12 +52,12 @@ Regras:
 - **Desenhar**: caneta, marca-texto, seta, retângulo, círculo e borracha, com cor, espessura e suavização. Segurar parado no fim do traço deixa a linha reta, e as pontas podem ser arrastadas até o envio. Shift trava o ângulo.
 - **Resto aprovado**: a pessoa aprova o que não comentou. Vale para o item inteiro e chega na linha `O que não foi comentado:`. Com "está ok", o ok vale: a sua resposta e a próxima versão, com os ajustes, não cobram de novo, nem com `--pede-ok`. Se você mudou algo além do que ela comentou, avise e rode `pedir-ok ID`. Com "não está ok", a próxima versão volta a cobrar.
 - **Editar e reenviar**: a pessoa pode corrigir o que já enviou. Se a conversa ainda não leu, o texto só é trocado. Se já leu, chega como `CORREÇÃO, vale só este texto: ... (substitui: "...")`: siga o novo e desfaça o que veio do antigo.
-- **Ver depois** (ícone de relógio) é lembrete da pessoa: deixa o item cinza, continua esperando e a conversa não é avisada.
+- **Ver depois** (ícone de relógio) é lembrete da pessoa: o relógio aparece ao passar o mouse na linha e, depois de marcado, fica à vista. O item fica cinza, com o número cinza, continua esperando e a conversa não é avisada.
 - No clique normal, a imagem cresce de leve com o mouse em cima e abre maior no clique. Publique a imagem em tamanho bom.
 - **Nunca publique versão nova enquanto a pessoa responde.** Se acontecer, o hub guarda a versão, avisa em `AVISO` e só a põe no ar quando ela enviar ou pedir. Não publique de novo: rode `esperar`.
-- **Modo escuro** (chave no menu): as páginas feitas com o modelo escurecem junto. Página com cor própria, no estilo ou no desenho, aparece sempre como foi feita. Imagem não muda.
+- **Modo escuro** (ícone de sol ou lua no topo, ao lado da lâmpada): as páginas feitas com o modelo escurecem junto. Página com cor própria, no estilo ou no desenho, aparece sempre como foi feita. Imagem não muda.
 - `apagar` recusa item com resposta não enviada. Tudo o que a pessoa faz fica em `dados/ID/historico.jsonl`, para recuperar.
-- **Histórico e espaço** (no menu): o hub guarda tudo até a pessoa apagar. A tela mostra o peso de cada conversa, sugere o que limpar, abre a pasta e apaga, para a lixeira do hub (dá para restaurar) ou de vez. Se um comando responder `não existe`, a pessoa pode ter apagado o item: pergunte antes de publicar de novo.
+- **Histórico e espaço** (no menu): o hub guarda tudo até a pessoa apagar. A tela mostra o peso de cada conversa, sugere o que limpar, abre a pasta e apaga, para a lixeira do hub (dá para restaurar) ou de vez. "Apagar todos os históricos" deixa o que ainda está em aberto, a não ser que a pessoa marque para apagar também. Se um comando responder `não existe`, a pessoa pode ter apagado o item: pergunte antes de publicar de novo.
 - Cada conversa só publica, troca ou apaga os próprios blocos.
 - Envio, exclusão e publicação continuam pedindo o ok da pessoa no chat.
 
