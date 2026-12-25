@@ -1,6 +1,7 @@
 """Hub de Aprovações: página local (http://localhost:4747) onde a pessoa comenta análises grandes com pinos, e a conversa recebe só o texto.
 
-  python hub.py publicar --pasta "CLIENTE / CAMPANHAS" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" pagina.html [imagem.jpg ...]
+  python hub.py publicar --pasta "CLIENTE / CAMPANHAS" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" --mensagem mensagem.md pagina.html [imagem.jpg ...]
+        --mensagem: tudo o que você escreveria no chat sobre a entrega. Aparece no topo do item, com campo para a pessoa responder. Sem ela, não publica. No chat, só o link e uma linha.
         mesmo título no mesmo chat = versão nova. Devolve o id do bloco. Visual pronto: copiar modelo.html e trocar o conteúdo.
         No HTML, data-ref="Linha > Coluna" em cada trecho: é o que diz à conversa onde está o comentário.
         Caixinha para aprovar: data-grupo="Produto" data-op="OPÇÃO" no elemento (uma por grupo; data-rec na recomendada). A página põe a classe "on" na
@@ -46,7 +47,7 @@ def todos():
         if os.path.exists(arq(i)): r.append(le(i))
     return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
 def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
-def falta_enviar(b): return bool(b.get('veredito')) or any(x.get('novo') for x in b['itens']+b['geral']) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool(b.get('rascunho','').strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
+def falta_enviar(b): return bool(b.get('veredito')) or any(x.get('novo') for x in b['itens']+b['geral']) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool((b.get('rascunho','')+b.get('rascunho_msg','')).strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
 def na_tela(i):
     try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
     except OSError: return False
@@ -128,7 +129,7 @@ def reenvia(b):
         t=x.pop('novo',None)
         if not t: continue
         if x['estado']=='enviado': x['texto']=t+x['texto'][len(proprio(x['texto'])):]
-        else: b['geral'].append(dict(v=x['v'],texto=t,antes=proprio(x['texto']),em=agora(),estado='enviado')); x['trocado']=True
+        else: b['geral'].append(dict(v=x['v'],texto=t,antes=proprio(x['texto']),em=agora(),estado='enviado',**({'msg':True} if x.get('msg') else {}))); x['trocado']=True
 def corrigido(x): return f"CORREÇÃO, vale só este texto: {x['texto']} (substitui: \"{x['antes']}\")" if x.get('antes') else x['texto']
 RESTO=' > O que não comentei'  # marca do fim de cada seção: "está ok" ou "não está ok"
 def recusou(v): return v.get('resp')=='reprovado' or bool(v.get('resto_nao'))
@@ -151,7 +152,7 @@ def sem_decisao(b):
     V=b['versoes']; v=V[-1]
     if len(V)>1 and not v.get('resp') and recusou(V[-2]): return False  # a anterior foi reprovada: esta precisa de resposta
     return(not v.get('pede') or ja_ok(v) or resolveu(b)) and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))-(comentadas(b) if v.get('env') else set())
-AVISO_VER='SEM AVISO: a pessoa já respondeu e não há escolha em aberto, então a versão entrou no item como "Claude atualizou", sem notificar. Conte no chat o que mudou, com o link. Se você precisa do ok dela: python hub.py pedir-ok '
+AVISO_VER='SEM AVISO: a pessoa já respondeu e não há escolha em aberto, então a versão entrou no item como "Claude atualizou", sem notificar. A mensagem do item conta o que mudou; no chat, mande o link e uma linha. Se você precisa do ok dela: python hub.py pedir-ok '
 AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
     """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
@@ -200,12 +201,22 @@ def abrir(q):
         except OSError: IR.clear(); tem=False
     return dict(app=tem)
 FECHADO=' Dúvida ou decisão que ainda falta vai em um item novo: outro --titulo, só com ela e com o contexto, sem repetir o que a pessoa já aprovou ou resolveu no chat. Versão com os ajustes pedidos entra aqui sem caixinhas e sem --pede-ok. Só se a peça foi refeita e ela precisa aprovar tudo de novo: repita com --mesmo-item.'
+MIN_MENSAGEM=80
+SEM_MENSAGEM='NÃO PUBLIQUEI: falta a mensagem para a pessoa. Ela lê no hub, não no chat, e o que fica só no chat se perde. Mande --mensagem com o texto, ou o arquivo .md com ele: tudo o que você escreveria no chat sobre esta entrega (o que fez, o que mudou, o que decidiu sozinho, o que falta e o que precisa dela). No chat, só o link e uma linha.'
+def mensagem(t):
+    """O texto, ou o arquivo com ele."""
+    if t and os.path.isfile(t): t=open(t,encoding='utf-8-sig').read()
+    return (t or '').strip()[:20000]
 def publicar(a):
+    msg=mensagem(a.mensagem)
     chat=slug(a.chat); i=f'{chat}__{slug(a.titulo)}'; d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
     with Trava():
         b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
         if b['versoes'] and nao_lido(b): sys.exit('NÃO PUBLIQUEI: '+NAO_LI.format(i,a.chat))
         troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
+        if len(msg)<MIN_MENSAGEM and(msg or not troca_v):
+            if not b['versoes'] and not os.listdir(d): os.rmdir(d)
+            sys.exit(SEM_MENSAGEM)
         n=len(b['versoes'])+(0 if troca_v else 1); v=os.path.join(d,f'v{n}'); nova=not os.path.exists(v); os.makedirs(v,exist_ok=True); usados={}
         def copia(o):
             if o not in usados: usados[o]=f'{len(usados)+1}{os.path.splitext(o)[1].lower()}'; shutil.copy(o,os.path.join(v,usados[o]))
@@ -245,6 +256,7 @@ def publicar(a):
             extra.update({k:ant[k] for k in('env','resp','resto_ok','resto_nao') if k in ant})
             if {g for g,_ in opcoes(i,n)}<=havia: extra.update({k:ant[k] for k in('nov','visto','versao','retorno') if ant.get(k)})
             else: extra.pop('nov',None); extra.pop('env',None); cobra=True
+        if msg or ant.get('msg') and troca_v: extra['msg']=msg or ant['msg']
         if not troca_v and b['versoes'] and (falta_enviar(b) or(b['estado']=='usuario' and na_tela(i))):  # nunca trocar a página embaixo de quem está respondendo
             b['espera']=dict(n=n,em=agora(),c=time.time(),t=int(time.time()),**extra); grava(b); guardou=True
         else: guardou=False
@@ -333,7 +345,8 @@ def papel(i):
     J=json.dumps(m).replace('<','\\u003c')
     I=sorted(b['itens'],key=lambda x:(-x['v'],x['n'])); txt=lambda x:x.get('novo') or x['texto']
     pinos=''.join(f'<a class="pin" href="http://nota.invalid/{x["n"]}" style="left:min({x["x"]*100:.3f}%,1750px);top:max({x["y"]*100:.4f}%,50px)">{x["n"]}</a>' for x in I if x['v']==v)
-    L=[(x['n'],(f'Versão {x["v"]}. ' if x['v']!=v else '')+(x.get('ref') or 'Ponto solto'),txt(x)) for x in I]+[('','Comentário geral' if x['v']==v else f'Versão {x["v"]}. Comentário geral',txt(x)) for x in b['geral'] if not x.get('trocado')]
+    L=[(x['n'],(f'Versão {x["v"]}. ' if x['v']!=v else '')+(x.get('ref') or 'Ponto solto'),txt(x)) for x in I]+[('',('' if x['v']==v else f'Versão {x["v"]}. ')+('Resposta à mensagem' if x.get('msg') else 'Comentário geral'),txt(x)) for x in b['geral'] if not x.get('trocado')]
+    if b.get('rascunho_msg','').strip(): L.append(('','Resposta à mensagem',b['rascunho_msg'].strip()))
     if b.get('rascunho','').strip(): L.append(('','Comentário geral',b['rascunho'].strip()))
     lista='<section><h2>Comentários</h2>'+''.join(f'<div><b>{n}</b><p><small>{e(o)}</small>{e(t)}</p></div>' for n,o,t in L)+'</section>' if L else ''
     return f"""<!doctype html><html lang="pt-BR"><meta charset="utf8"><title>{e(b['titulo'])}</title><style>
@@ -400,7 +413,7 @@ def novos(bs,tudo=False,F=None):
             for n,(y,h,r) in enumerate(Q+([(0,min(H,16000),['página inteira, abrir só se precisar'])] if len(Q)>1 or H>Q[0][1] else []),1):
                 a=os.path.join(DADOS,b['id'],f'desenho-v{v}-{k}-{n}.png'); o.append(f"desenho {n} [{' | '.join(r)}] {a}")
                 if F is not None: F.append((f"{URL}/desenho/{b['id']}?v={v}&y={y}",a,h))
-        for x in G: o.append(f"geral: {corrigido(x)}")
+        for x in G: o.append(f"{'resposta à sua mensagem' if x.get('msg') else 'geral'}: {corrigido(x)}")
         if not I and not G and not R and not r: o.append('aprovou este item sem comentários ("Está tudo certo neste item"). Vale só para este item; os outros da conversa continuam esperando')
     return '\n'.join(o)
 def marca_lido(chat):
@@ -670,14 +683,14 @@ def acao(p,q):
         elif p=='depois':  # lembrete da própria pessoa: não muda o aviso nem a contagem, e a conversa não é avisada
             if q.get('v'): b['depois']=True
             else: b.pop('depois',None)
-        elif p=='geral': b['rascunho']=str(q['texto'])[:20000]
+        elif p=='geral': b['rascunho_msg' if q.get('msg') else 'rascunho']=str(q['texto'])[:20000]
         elif p=='marca' and 'muda' in q:  # só o que mudou, para uma aba não apagar o que a outra marcou
             m=b.setdefault('marcas',{})
             for k,v in list(dict(q['muda']).items())[:200]:
                 if v: m[str(k)[:500]]=str(v)[:500]
                 else: m.pop(str(k)[:500],None)
         elif p=='versao':
-            if b.get('espera'): entra(b,True); b['estado']='lido' if b['versoes'][-1].get('versao') and not b['marcas'] and not b.get('rascunho') else 'usuario'
+            if b.get('espera'): entra(b,True); b['estado']='lido' if b['versoes'][-1].get('versao') and not b['marcas'] and not b.get('rascunho') and not b.get('rascunho_msg') else 'usuario'
         elif p=='marca': b['marcas']={str(k)[:500]:str(v)[:500] for k,v in list(dict(q['marcas']).items())[:200] if v}
         elif p=='responde':  # um clique: tudo aprovado, resto aprovado, reprovado ou observação. Rascunho até enviar; r vazio desmarca e volta ao que foi enviado
             m,e=b.setdefault('marcas',{}),b.setdefault('marcas_env',{}); so=lambda d:{k:v for k,v in d.items() if k.endswith(RESTO)}
@@ -694,9 +707,12 @@ def acao(p,q):
                 m.update(so(e))
         elif p=='enviar':
             if q.get('texto') is not None: b['rascunho']=str(q['texto'])[:20000]
+            if q.get('texto_msg') is not None: b['rascunho_msg']=str(q['texto_msg'])[:20000]
             for x in b['itens']+b.get('desenho',[]):
                 if x['estado']=='rascunho': x['estado']='enviado'
-            reenvia(b); t=b['rascunho'].strip(); m=b.get('marcas',{})
+            reenvia(b); tm=b.pop('rascunho_msg','').strip()
+            if tm: b['geral'].append(dict(v=len(b['versoes']),texto=tm,em=agora(),estado='enviado',msg=True))  # resposta à mensagem da conversa
+            t=b['rascunho'].strip(); m=b.get('marcas',{})
             sep=lambda d:({k:v for k,v in d.items() if not k.endswith(RESTO)},{k:v for k,v in d.items() if k.endswith(RESTO)}); (esc,res),(esc0,res0)=sep(m),sep(b.get('marcas_env',{}))
             if esc!=esc0: t=(t+'\n' if t else '')+'Marcados: '+('; '.join(f'{k} = {v}' for k,v in esc.items()) or 'nenhum')
             if res!=res0: t=(t+'\n' if t else '')+'O que não foi comentado: '+(do_resto(res) or 'desmarcou o que tinha dito antes')
@@ -818,7 +834,7 @@ def garantir():
     print('AVISO: a página não subiu')
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8'); P=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); S=P.add_subparsers(dest='c',required=True)
-    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.add_argument('--mesmo-item',action='store_true',help='só para peça refeita, que a pessoa precisa aprovar inteira de novo'); x.set_defaults(f=publicar)
+    x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--mensagem',help='o que você escreveria no chat sobre a entrega: texto ou arquivo .md. Aparece no topo do item, com campo para a pessoa responder. Só --trocar dispensa'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.add_argument('--mesmo-item',action='store_true',help='só para peça refeita, que a pessoa precisa aprovar inteira de novo'); x.set_defaults(f=publicar)
     x=S.add_parser('esperar'); x.add_argument('--chat',required=True); x.set_defaults(f=esperar)
     x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
     x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)

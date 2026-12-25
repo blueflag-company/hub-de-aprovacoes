@@ -20,7 +20,7 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 
 1. Pasta de instalação: `.claude/hub-de-aprovacoes`, dentro da pasta do usuário. Se já existir com `hub.py`, só rode `python hub.py atualizar`.
 2. Baixe https://github.com/blueflag-company/hub-de-aprovacoes/archive/refs/heads/main.zip e coloque o conteúdo direto nessa pasta, sem a subpasta do zip. No Mac, use `python3` no lugar de `python`.
-3. Rode `python hub.py atualizar` e depois `python hub.py publicar --pasta "EXEMPLO" --chat "EXEMPLO" --titulo "Modelo de análise" modelo.html`. O comando sobe a página e devolve o link: abra ou mande para a pessoa.
+3. Rode `python hub.py atualizar` e depois `python hub.py publicar --pasta "EXEMPLO" --chat "EXEMPLO" --titulo "Modelo de análise" --mensagem "Este é um item de exemplo. Aqui em cima fica o que o Claude escreveu sobre a entrega; ao lado, responda a ele." modelo.html`. O comando sobe a página e devolve o link: abra ou mande para a pessoa.
 4. Mostre à pessoa esta linha e, com o ok dela, acrescente ao `CLAUDE.md` da pasta `.claude` do usuário, para todas as conversas saberem usar:
 
    `- Análise ou entrega grande, que eu precise comentar em vários pontos, vai para o Hub de Aprovações (http://localhost:4747). Como usar: README.md em .claude/hub-de-aprovacoes, na minha pasta de usuário.`
@@ -32,7 +32,7 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 `python hub.py -h` traz todos os comandos.
 
 1. Copie `modelo.html`, troque o conteúdo e apague as seções que não usar. **O visual é sempre o do modelo**: todas as classes estão em `fixo/analise.css`. Não crie estilo, cor, fonte ou layout novo.
-2. `publicar --pasta "CLIENTE / PROJETO" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" pagina.html`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova. No fim, o comando traz o **link do item**. Com o aplicativo do Board instalado e Aprovações ligada, ele termina em `/abrir#...` e leva a pessoa direto ao item no aplicativo. Mande sempre o link que o comando der.
+2. `publicar --pasta "CLIENTE / PROJETO" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" --mensagem mensagem.md pagina.html`. **A mensagem é obrigatória**: tudo o que você escreveria no chat sobre a entrega (o que fez, o que mudou, o que decidiu sozinho, o que falta, o que precisa da pessoa). Ela aparece no topo do item, com um campo ao lado para a pessoa responder, que chega como `resposta à sua mensagem:`. No chat, mande só o link e uma linha. Aceita parágrafos, listas com `-`, `**negrito**` e links `https`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova. No fim, o comando traz o **link do item**. Com o aplicativo do Board instalado e Aprovações ligada, ele termina em `/abrir#...` e leva a pessoa direto ao item no aplicativo. Mande sempre o link que o comando der.
 3. `esperar --chat "NOME DA CONVERSA"` em segundo plano. Termina quando a pessoa aperta Enviar e traz os comentários de todos os blocos da conversa.
    Cada comentário vem em uma linha: `número [onde | "trecho clicado"] texto`. Em imagem, o trecho é a posição do clique: `imagem x35% y62%` (x da esquerda, y do topo). Leia por aqui, sem abrir a página no navegador.
    Se a pessoa riscou o layout, vem também `desenho N [onde] imagem.png`, o layout com o desenho por cima. **Abra cada imagem** antes de responder (a da página inteira, só se precisar), com `"desenho=..."`.
