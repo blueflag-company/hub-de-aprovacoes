@@ -765,6 +765,9 @@ class H(BaseHTTPRequestHandler):
             L=sorted(L.values(),key=lambda c:not c['espera'])[:200]
             while len(json.dumps(L))>60000: L.pop()  # quem lê descarta a lista inteira acima de 64 KB
             return s.sai(200,L)
+        if p.startswith('/nome/'):  # também para quem encaixa: o título do item aberto, para o caminho no topo
+            if s.headers.get('Origin') not in(None,URL,f'http://127.0.0.1:{PORTA}'): return s.sai(403,'{}')
+            b=next((b for b in todos() if b['id']==p[6:]),None); return s.sai(200,dict(nome=b['titulo'][:80])) if b else s.sai(404,'{}')
         if p=='/api/espaco': return s.sai(200,espaco())
         if p.startswith('/fixo/'): return s.arquivo(os.path.join(AQUI,'fixo'),p[6:])
         if p.startswith('/desenho/'):
