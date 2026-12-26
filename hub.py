@@ -739,7 +739,7 @@ class H(BaseHTTPRequestHandler):
     def log_message(s,*a): pass
     def sai(s,c,corpo,tipo='application/json; charset=utf-8',protege=False):
         if not isinstance(corpo,bytes): corpo=(corpo if isinstance(corpo,str) else json.dumps(corpo,ensure_ascii=False)).encode('utf8')
-        s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff')
+        s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff'); s.send_header('X-Hub','menu')  # o que este hub sabe fazer: quem o encaixa confere antes de pedir
         s.send_header('Content-Security-Policy',ISOLA if protege else "frame-ancestors 'self'"); s.send_header('X-Frame-Options','SAMEORIGIN')  # nenhum outro site mostra o hub dentro dele
         s.end_headers(); s.wfile.write(corpo)
     def host(s): return s.headers.get('Host') in(f'localhost:{PORTA}',f'127.0.0.1:{PORTA}')
