@@ -698,14 +698,15 @@ def atualizar(a=None):
         os.makedirs(os.path.dirname(f),exist_ok=True); open(f+'.tmp','wb').write(c); os.replace(f+'.tmp',f); mudou.append(n)
     open(va,'w').write(sha)
     if a: print('atualizado: '+(', '.join(mudou) or 'nada mudou nos arquivos'))
-mimetypes.add_type('image/webp','.webp'); NOVA=dict(sha='')
+mimetypes.add_type('image/webp','.webp'); NOVA=dict(sha='',de='')
 def instalada():
     try: return open(os.path.join(AQUI,'.versao')).read().strip()
     except OSError: return ''
 def ha_nova():
     """Só pergunta ao GitHub qual é a versão mais nova. Instalar é com a pessoa: python hub.py atualizar."""
-    if instalada(): NOVA['sha']=baixa(f'https://api.github.com/repos/{REPO}/commits/main',Accept='application/vnd.github.sha').decode().strip()
-def tem_nova(): i=instalada(); return bool(i and re.fullmatch(r'[0-9a-f]{40}',NOVA['sha']) and NOVA['sha']!=i)
+    i=instalada()
+    if i: NOVA.update(sha=baixa(f'https://api.github.com/repos/{REPO}/commits/main',Accept='application/vnd.github.sha').decode().strip(),de=i)
+def tem_nova(): i=instalada(); return bool(i and re.fullmatch(r'[0-9a-f]{40}',NOVA['sha']) and NOVA['de']==i!=NOVA['sha'])  # instalou depois da última pergunta: a resposta guardada é velha
 def vigia(srv):
     eu=os.path.abspath(__file__); m=os.path.getmtime(eu); k=0
     while True:
