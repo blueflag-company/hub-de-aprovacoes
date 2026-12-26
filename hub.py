@@ -1,11 +1,13 @@
 """Hub de Aprovações: página local (http://localhost:4747) onde a pessoa comenta análises grandes com pinos, e a conversa recebe só o texto.
 
-  python hub.py publicar --pasta "CLIENTE / CAMPANHAS" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" --mensagem mensagem.md pagina.html [imagem.jpg ...]
+  python hub.py publicar --pasta "PASTA NO CLAUDE" --chat "TÍTULO DA CONVERSA NO CLAUDE" --titulo "Página inicial: três opções de título" --mensagem mensagem.md pagina.html [imagem.jpg ...]
         --mensagem: tudo o que você escreveria no chat sobre a entrega. Aparece no topo do item, com campo para a pessoa responder. Sem ela, não publica. No chat, só o link e uma linha.
         mesmo título no mesmo chat = versão nova, só quando a peça mudou. Pergunta da pessoa se responde com responder, ou em item novo só com isso. Devolve o id do bloco. Visual pronto: copiar modelo.html e trocar o conteúdo.
         No HTML, data-ref="Linha > Coluna" em cada trecho: é o que diz à conversa onde está o comentário.
         Caixinha para aprovar: data-grupo="Produto" data-op="OPÇÃO" no elemento (uma por grupo; data-rec na recomendada). A página põe a classe "on" na
         marcada. Elemento com data-todos marca todas as recomendadas. As escolhas chegam junto do "geral".
+        nomes: pasta e conversa iguais aos da barra lateral do Claude da pessoa; o título diz o que ela vai ver ou decidir. Fora disso, não publica e explica.
+  python hub.py nomear --chat "NOME DE HOJE" --nome "TÍTULO NO CLAUDE" --pasta "PASTA NO CLAUDE"   a conversa mudou de nome ou de lugar: muda só o que aparece
   python hub.py esperar --chat "NOME DA CONVERSA"   rodar em segundo plano: termina quando a pessoa aperta "Enviar", com os comentários de todos os blocos
   python hub.py ler --chat "..." [--tudo]           o que ainda não foi lido
   python hub.py responder ID "1=feito, troquei" "geral=ok"
@@ -40,13 +42,29 @@ def le(i):
     if not re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) or not os.path.exists(arq(i)): raise KeyError(i)
     return json.load(open(arq(i),encoding='utf8'))
 def grava(b):
-    t=arq(b['id'])+'.tmp'; json.dump(b,open(t,'w',encoding='utf8'),ensure_ascii=False,indent=1); os.replace(t,arq(b['id']))
+    b.update(b.pop('_antes',{})); t=arq(b['id'])+'.tmp'; json.dump(b,open(t,'w',encoding='utf8'),ensure_ascii=False,indent=1); os.replace(t,arq(b['id']))
+def nomes():
+    """dados/.nomes.json: {id da conversa: {nome, pasta, sessao, junto}}. O nome e a pasta que a pessoa vê no Claude, sem mexer nos itens."""
+    try: n=json.load(open(os.path.join(DADOS,'.nomes.json'),encoding='utf8')); return n if isinstance(n,dict) else {}
+    except (OSError,ValueError): return {}
+def guarda_nomes(N): t=os.path.join(DADOS,'.nomes.json'); json.dump(N,open(t+'.tmp','w',encoding='utf8'),ensure_ascii=False,indent=1); os.replace(t+'.tmp',t)
+def cid(c,N=None):
+    """O id da conversa: vale o nome de hoje e os de antes."""
+    N=nomes() if N is None else N; c=slug(c)
+    c=c if c in N else next((k for k,x in N.items() if x.get('nome') and slug(x['nome'])==c and not x.get('junto')),c)
+    return N.get(c,{}).get('junto') or c
+def veste(b,N=None):
+    """Troca só o que aparece. Os nomes gravados no item voltam na hora de gravar."""
+    N=nomes() if N is None else N; c=cid(b['chat_id'],N); x=N.get(c,{}); novo=dict(chat=x.get('nome') or b['chat'],pasta=x.get('pasta') or b['pasta'],chat_id=c)
+    a={k:b[k] for k,v in novo.items() if b[k]!=v}
+    if a: b['_antes']=a; b.update(novo)
+    return b
 def todos():
-    r=[]
+    r=[]; N=nomes()
     for i in os.listdir(DADOS):
-        if os.path.exists(arq(i)): r.append(le(i))
+        if os.path.exists(arq(i)): r.append(veste(le(i),N))
     return sorted(r,key=lambda b:b['versoes'][-1].get('c',0),reverse=True)  # c = quando a versão nasceu; refazer só o visual não muda
-def do_chat(c): return [b for b in todos() if b['chat_id']==slug(c)]
+def do_chat(c): c=cid(c); return [b for b in todos() if b['chat_id']==c]
 def falta_enviar(b): return bool(b.get('veredito')) or any(x.get('novo') for x in b['itens']+b['geral']) or any(x['estado']=='rascunho' for x in b['itens']+b.get('desenho',[])) or bool((b.get('rascunho','')+b.get('rascunho_msg','')).strip()) or b.get('marcas',{})!=b.get('marcas_env',{})
 def na_tela(i):
     try: return time.time()-os.path.getmtime(os.path.join(DADOS,'.aberto-'+i))<12
@@ -188,7 +206,7 @@ def lembra(chat):
     """A pessoa pode ter enviado algo que a conversa não leu, ou enviar depois que a conversa parou de esperar."""
     L=[b['titulo'] for b in do_chat(chat) if nao_lido(b)]
     if L: print(f'AVISO: há resposta da pessoa que você ainda não leu em: {" / ".join(L)}. Antes de seguir, rode: python hub.py ler --chat "{chat}"')
-    elif not ouvindo(slug(chat)): print(f'AVISO: esta conversa não está esperando. A pessoa ainda pode comentar, e você não ficaria sabendo. Deixe em segundo plano: python hub.py esperar --chat "{chat}"')
+    elif not ouvindo(cid(chat)): print(f'AVISO: esta conversa não está esperando. A pessoa ainda pode comentar, e você não ficaria sabendo. Deixe em segundo plano: python hub.py esperar --chat "{chat}"')
 
 # ---------- conversa ----------
 def no_app():
@@ -201,7 +219,7 @@ def abre_app(): os.startfile('company.blueflag.board://abrir?l=%2Faprovacoes')  
 def abrir(q):
     """Mostra um item no aplicativo do Board. A página do hub que está dentro dele pergunta de tempos em tempos e vai sozinha para o item."""
     i=str(q.get('id') or ''); tem=no_app()
-    if tem and re.fullmatch(r'[a-z0-9-]+__[a-z0-9-]+',i) and os.path.exists(arq(i)): IR.update(id=i,chat=i.split('__')[0],em=time.time())
+    if tem and re.fullmatch(r'[a-z0-9-]+__[a-z0-9-]+',i) and os.path.exists(arq(i)): IR.update(id=i,chat=veste(le(i))['chat_id'],em=time.time())
     elif tem: IR.clear()
     if tem:
         try: abre_app()
@@ -214,11 +232,55 @@ def mensagem(t):
     """O texto, ou o arquivo com ele."""
     if t and os.path.isfile(t): t=open(t,encoding='utf-8-sig').read()
     return (t or '').strip()[:20000]
+# ---------- nomes: a pessoa procura no hub pelo mesmo nome que vê no Claude ----------
+COMO_NOMEAR='''
+Como nomear:
+- --pasta: o nome da pasta ou do projeto em que esta conversa aparece na barra lateral do Claude da pessoa, igual ao que está lá. Nunca o assunto da entrega. Se há níveis, separe com " / ".
+- --chat: o título desta conversa no Claude, igual ao que está lá. Um só para tudo o que você publicar.
+- --titulo: o que a pessoa vai ver ou decidir, para quem lê só a lista meses depois: a peça ou o lugar + o que é. "Página de baixar o aplicativo: layout novo", e não "Layout" ou "Ajustes".
+Para saber os dois primeiros no aplicativo do Claude: ferramenta get_session com "self" (title e o último nome de cwd). Sem ela, pergunte à pessoa.'''
+partes_pasta=lambda t:[p.strip() for p in t.split('/') if p.strip()]
+sessao=lambda:os.environ.get('CLAUDE_CODE_HOST_SESSION_ID') or os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
+VAGAS=set('a o as os e de da do das dos em no na nos nas com para por um uma novo nova novos novas item itens peca pecas layout layouts ajuste ajustes opcao opcoes copy texto textos versao final duvida duvidas aprovar aprovacao entrega analise revisao proposta propostas pagina paginas tela telas arte artes'.split())
+def confere_nomes(a,chat,ja_tem):
+    N=nomes(); x=N.get(chat,{}); s=sessao(); erro=''
+    com={b['chat_id'] for b in todos()}  # conversa sem item nenhum não prende nome
+    dono=next((k for k,v in N.items() if s and v.get('sessao')==s and not v.get('junto') and k in com),None)
+    if dono and dono!=chat: erro=f'esta conversa já publica no hub como "{N[dono]["nome"]}", na pasta "{" / ".join(N[dono]["pasta"])}". Use esse mesmo --chat para qualquer assunto; o assunto vai no --titulo. Se o título da conversa mudou no Claude: python hub.py nomear --chat "{N[dono]["nome"]}" --nome "TÍTULO NOVO"'
+    elif chat in com and x.get('sessao') and s and x['sessao']!=s: erro=f'"{a.chat}" é o nome de outra conversa. Use o título desta. Se você assumiu o lugar dela: python hub.py nomear --chat "{a.chat}" --sessao {s}'
+    elif chat in com and x.get('pasta') and [slug(p) for p in x['pasta']]!=[slug(p) for p in partes_pasta(a.pasta)]: erro=f'a pasta desta conversa é "{" / ".join(x["pasta"])}", e não "{a.pasta}". Se ela mudou de lugar no Claude: python hub.py nomear --chat "{a.chat}" --pasta "PASTA NOVA"'
+    elif not partes_pasta(a.pasta) or not chat: erro='falta o nome da pasta ou da conversa.'
+    elif not ja_tem:
+        W=re.sub(r'^[\d\W]+','',a.titulo).split(); fora=VAGAS|set(slug(a.chat+' '+a.pasta).split('-'))
+        if len(W)<3 or not [w for w in slug(' '.join(W)).split('-') if w not in fora]: erro=f'o título "{a.titulo}" não diz o que é para ver ou decidir.'
+    if erro: sys.exit('NÃO PUBLIQUEI: '+erro+COMO_NOMEAR)
+def registra_nomes(a,chat):
+    N=nomes(); x=N.get(chat,{})
+    if x.get('sessao','')!=sessao() and sum(b['chat_id']==chat for b in todos())<2: x={}  # nome que sobrou de uma conversa já apagada
+    N[chat]=x
+    x.setdefault('nome',a.chat); x.setdefault('pasta',partes_pasta(a.pasta))
+    if sessao() and chat not in('teste','exemplo'): x.setdefault('sessao',sessao())
+    guarda_nomes(N)
+def nomear(a):
+    """Muda só o nome e a pasta que aparecem. Itens, comentários e links continuam os mesmos."""
+    with Trava():
+        N=nomes(); c=cid(a.chat,N); B=[b for b in todos() if b['chat_id']==c]
+        if not B: sys.exit(f'não existe a conversa "{a.chat}"')
+        if a.junto:
+            j=cid(a.junto,N)
+            if j==c or not any(b['chat_id']==j for b in todos()): sys.exit(f'não existe outra conversa "{a.junto}"')
+            for v in N.values():
+                if v.get('junto')==c: v['junto']=j
+            N[c]=dict(junto=j); guarda_nomes(N); return print(f'{c}: os itens agora aparecem em {j}')
+        if a.nome and cid(a.nome,N)!=c and any(b['chat_id']==cid(a.nome,N) for b in todos()): sys.exit(f'já existe uma conversa "{a.nome}". Se é a mesma, use --junto "{a.nome}"')
+        x=N.setdefault(c,{}); x['nome']=a.nome or x.get('nome') or B[0]['chat']; x['pasta']=partes_pasta(a.pasta or '') or x.get('pasta') or B[0]['pasta']
+        if a.sessao: x['sessao']=a.sessao
+        guarda_nomes(N); print(f'{c}: "{x["nome"]}", na pasta "{" / ".join(x["pasta"])}"')
 def publicar(a):
     msg=mensagem(a.mensagem)
-    chat=slug(a.chat); i=f'{chat}__{slug(a.titulo)}'; d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
+    chat=cid(a.chat); ja_tem=[b['id'] for b in do_chat(a.chat) if slug(b['titulo'])==slug(a.titulo)]; i=ja_tem[0] if ja_tem else f'{chat}__{slug(a.titulo)}'; confere_nomes(a,chat,bool(ja_tem)); d=os.path.join(DADOS,i); os.makedirs(d,exist_ok=True)
     with Trava():
-        b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
+        b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=partes_pasta(a.pasta),chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
         if b['versoes'] and nao_lido(b): sys.exit('NÃO PUBLIQUEI: '+NAO_LI.format(i,a.chat))
         troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
         S=[] if troca_v else sem_resposta(b)
@@ -275,6 +337,7 @@ def publicar(a):
           velha=b['versoes'][-1] if troca_v else {}; b['versoes'][n-1:]=[dict(n=n,em=velha.get('em',agora()),c=velha.get('c',time.time()),t=int(time.time()),**extra)]; b['estado']='usuario' if cobra else b['estado'] if troca_v else 'lido'
           if not troca_v: b['marcas']={}; b['marcas_env']={}; b.pop('antes',None)
           grava(b)
+        registra_nomes(a,chat)
     garantir()
     if guardou: print(f'AVISO: a pessoa está respondendo a v{n-1}. A v{n} ficou guardada e entra quando ela enviar ou clicar em "Ver versão nova". Nada dela se perde: não publique de novo, só rode esperar.')
     elif extra.get('nov') and b['estado']=='usuario': print(AVISO_NOV+i)
@@ -438,7 +501,7 @@ def ler(a):
         if not a.tudo: marca_lido(a.chat)
     fotografa(F); print(t or 'nada novo')
 def esperar(a):
-    c=slug(a.chat); e=escuta(c); k=0
+    c=cid(a.chat); e=escuta(c); k=0
     try:
         while True:
             open(e,'w').close()
@@ -749,7 +812,7 @@ def acao(p,q):
             if b.get('veredito'): b['resp']=b['versoes'][-1]['resp']=b.pop('veredito')
             if b.get('espera'): entra(b,False); b['entrou']=True
         else: raise KeyError(p)
-        grava(b); return b
+        grava(b); return veste(b)
 # a página de uma análise só mostra: não roda script nem fala com fora, nem aberta direto no navegador
 ISOLA="sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
 class H(BaseHTTPRequestHandler):
@@ -864,6 +927,7 @@ def garantir():
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8'); P=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); S=P.add_subparsers(dest='c',required=True)
     x=S.add_parser('publicar'); x.add_argument('--pasta',required=True); x.add_argument('--chat',required=True); x.add_argument('--titulo',required=True); x.add_argument('arquivos',nargs='+'); x.add_argument('--mensagem',help='o que você escreveria no chat sobre a entrega: texto ou arquivo .md. Aparece no topo do item, com campo para a pessoa responder. Só --trocar dispensa'); x.add_argument('--trocar',action='store_true',help='só visual: refaz a versão atual, se ela ainda não tem comentário'); x.add_argument('--pede-ok',action='store_true',help='espera o ok da pessoa, mesmo sem escolha em aberto'); x.add_argument('--mesmo-item',action='store_true',help='só para peça refeita, que a pessoa precisa aprovar inteira de novo'); x.set_defaults(f=publicar)
+    x=S.add_parser('nomear',help='muda o nome e a pasta que aparecem, sem mexer nos itens'); x.add_argument('--chat',required=True); x.add_argument('--nome'); x.add_argument('--pasta'); x.add_argument('--junto',help='mostra os itens dentro de outra conversa'); x.add_argument('--sessao',help='id da conversa no Claude'); x.set_defaults(f=nomear)
     x=S.add_parser('esperar'); x.add_argument('--chat',required=True); x.set_defaults(f=esperar)
     x=S.add_parser('ler'); x.add_argument('--chat',required=True); x.add_argument('--tudo',action='store_true'); x.set_defaults(f=ler)
     x=S.add_parser('responder'); x.add_argument('id'); x.add_argument('respostas',nargs='+'); x.set_defaults(f=responder)

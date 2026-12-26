@@ -32,12 +32,24 @@ Precisa de Python 3.9 ou mais novo. Não precisa de conta no GitHub.
 `python hub.py -h` traz todos os comandos.
 
 1. Copie `modelo.html`, troque o conteúdo e apague as seções que não usar. **O visual é sempre o do modelo**: todas as classes estão em `fixo/analise.css`. Não crie estilo, cor, fonte ou layout novo.
-2. `publicar --pasta "CLIENTE / PROJETO" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" --mensagem mensagem.md pagina.html`. **A mensagem é obrigatória**: tudo o que você escreveria no chat sobre a entrega (o que fez, o que mudou, o que decidiu sozinho, o que falta, o que precisa da pessoa). Ela aparece no topo do item, com um campo ao lado para a pessoa responder, que chega como `resposta à sua mensagem:`. No chat, mande só o link e uma linha. Aceita parágrafos, listas com `-`, `**negrito**` e links `https`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova. No fim, o comando traz o **link do item**. Com o aplicativo do Board instalado e Aprovações ligada, ele termina em `/abrir#...` e leva a pessoa direto ao item no aplicativo. Mande sempre o link que o comando der.
+2. `publicar --pasta "PASTA NO CLAUDE" --chat "TÍTULO DA CONVERSA NO CLAUDE" --titulo "Página inicial: três opções de título" --mensagem mensagem.md pagina.html`. **A mensagem é obrigatória**: tudo o que você escreveria no chat sobre a entrega (o que fez, o que mudou, o que decidiu sozinho, o que falta, o que precisa da pessoa). Ela aparece no topo do item, com um campo ao lado para a pessoa responder, que chega como `resposta à sua mensagem:`. No chat, mande só o link e uma linha. Aceita parágrafos, listas com `-`, `**negrito**` e links `https`. As imagens citadas no HTML vão junto. Mesmo título na mesma conversa vira versão nova. No fim, o comando traz o **link do item**. Com o aplicativo do Board instalado e Aprovações ligada, ele termina em `/abrir#...` e leva a pessoa direto ao item no aplicativo. Mande sempre o link que o comando der.
 3. `esperar --chat "NOME DA CONVERSA"` em segundo plano. Termina quando a pessoa aperta Enviar e traz os comentários de todos os blocos da conversa.
    Cada comentário vem em uma linha: `número [onde | "trecho clicado"] texto`. Em imagem, o trecho é a posição do clique: `imagem x35% y62%` (x da esquerda, y do topo). Leia por aqui, sem abrir a página no navegador.
    Se a pessoa riscou o layout, vem também `desenho N [onde] imagem.png`, o layout com o desenho por cima. **Abra cada imagem** antes de responder (a da página inteira, só se precisar), com `"desenho=..."`.
 4. **Antes de responder ou publicar, leia tudo o que a pessoa enviou, e deixe o `esperar` rodando de novo em seguida**: ela pode comentar depois de aprovar. O hub avisa quando há algo não lido. Depois, `responder ID "1=o que foi feito" "geral=..."`. **Pergunta da pessoa se responde no comentário, ou em um item novo só com ela; nunca publicando a página inteira de novo.** Versão nova, só se a peça mudou: o hub recusa enquanto houver comentário sem resposta.
 5. **Dúvida ou decisão nova vai em um item novo**, com outro `--titulo` e só o que falta decidir. Nunca volte ao item que a pessoa já respondeu, nem repita o que ela já aprovou ou escolheu. O hub recusa essa publicação, a página idêntica à anterior e o `pedir-ok` de algo já respondido; `--mesmo-item` é só para peça refeita que ela precisa aprovar inteira de novo.
+
+### Como nomear
+
+A pessoa compara o hub com a barra lateral do Claude e, meses depois, procura no Histórico só pelos nomes. Por isso os três têm regra, e o hub não publica fora dela:
+
+- **`--pasta`: a pasta ou o projeto em que a conversa aparece no Claude da pessoa**, com o nome igual ao de lá. Nunca o assunto da entrega. Se há níveis, separe com ` / `.
+- **`--chat`: o título da conversa no Claude**, igual ao de lá, inteiro. Um só para tudo o que você publicar; assunto novo é item novo, não conversa nova.
+- **`--titulo`: o que está ali para ver ou decidir**, para quem lê só a lista: a peça ou o lugar + o que é. Certo: "Página de baixar o aplicativo: layout novo", "Rodapé do site: três alturas". Errado: "Layout", "Ajustes", "Peças novas", "Opções de copy".
+
+Para saber os dois primeiros no aplicativo do Claude, use a ferramenta `get_session` com `self`: `title` é a conversa, e o último nome de `cwd` é a pasta. Se a pessoa agrupou as conversas em seções, vale o nome da seção. Sem a ferramenta, pergunte a ela.
+
+A conversa mudou de nome ou de lugar no Claude: `python hub.py nomear --chat "NOME DE HOJE" --nome "TÍTULO NOVO" --pasta "PASTA NOVA"`. Muda só o que aparece: itens, comentários e links continuam, e o nome antigo segue valendo nos comandos. Publicou com dois nomes por engano: `nomear --chat "NOME ERRADO" --junto "NOME CERTO"`.
 
 Regras:
 
