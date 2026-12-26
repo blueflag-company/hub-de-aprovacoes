@@ -179,7 +179,7 @@ async function leGrupos(){const f=D.blocos.filter(b=>b.estado=='usuario'&&!(kg(b
 const espera=ms=>new Promise(r=>setTimeout(r,ms)),desliza=y=>{const m=document.documentElement.scrollHeight-innerHeight;y=Math.round(Math.max(0,Math.min(y,m)));scrollTo({top:y,behavior:RM?'auto':'smooth'});return y}
 // um item por vez: aberto, ele fica sozinho na tela, com as setas para o anterior e o próximo da conversa e o X para voltar à lista
 const aberto1=()=>doChat().find(b=>abertos.has(b.id)),seSo=()=>document.querySelector('main').classList.toggle('um',!!aberto1())
-const naTela=b=>{poeFim(chat,b?.id);topoPg()}
+const naTela=b=>{poeFim(chat,b?.id);topoPg();situa()}
 async function abre1(id){if(pop)await pop.salva();if(abertos.has(id))return;if(aberto1())return passa(id);alterna(id);await espera(RM?50:390)}
 const vizinhos=id=>{const L=grupoB(doChat()).flatMap(x=>x[1]),fora=b=>b.estado=='consulta'||ignorado(b),b=L.find(x=>x.id==id),V=L.filter(x=>fora(x)==(!!b&&fora(b)));return{V,i:V.findIndex(x=>x.id==id)}}
 async function passa(id){const de=aberto1()?.id,{V,i}=vizinhos(de),k=V.findIndex(x=>x.id==id);if(pop)await pop.salva();abertos.clear();abertos.add(id);VENDO.delete(de);passo=null;scrollTo({top:0,behavior:'instant'});desenha();naTela(D.blocos.find(b=>b.id==id));if(RM)return;document.getElementById(id)?.parentElement.animate([{opacity:0,transform:`translateX(${k<i?-28:28}px)`},{opacity:1,transform:'none'}],{duration:300,easing:E})}
@@ -199,7 +199,7 @@ async function proximo(so){const A=alvos().filter(a=>typeof so!='string'||a.id==
   await abre1(a.id);await carrega(a.id)
   await chega(a)
   passo={k:nome(a),y:scrollY};caixasDe(a).forEach(e=>e.animate([{boxShadow:'0 0 0 0 #1461ED'},{boxShadow:'0 0 0 6px #1461ED',offset:.3},{boxShadow:'0 0 0 6px #1461ED',offset:.7},{boxShadow:'0 0 0 0 #1461ED'}],{duration:1400,easing:E}))}
-const situa=()=>{let id='';document.querySelectorAll('main section').forEach(s=>{if(s.getBoundingClientRect().top<innerHeight*.4&&s.getBoundingClientRect().bottom>TOPO+80)id=s.id});if(![...abertos].some(x=>document.getElementById(x)))id='';document.querySelectorAll('nav .it').forEach(e=>e.dataset.id==id?e.setAttribute('aria-current','true'):e.removeAttribute('aria-current'))}
+const situa=()=>{const id=chat&&aberto1()?.id||'';document.querySelectorAll('nav .it').forEach(e=>e.dataset.id==id?e.setAttribute('aria-current','true'):e.removeAttribute('aria-current'))}
 // quatro respostas sempre à vista: um clique marca, e segue no Enviar. Vale só para aquele item; clicar de novo desmarca
 const RS=' > O que não comentei',OR='Item inteiro',VER={aprovado:'Tudo aprovado',reprovado:'Reprovado',observacao:'Observação'}
 const RESP={tudo:['Tudo aprovado','O item inteiro está aprovado',SVB('M2.500 12.500L7 17L16 7.500M12 16.500L12.500 17L21.500 7.500')],resto:['Resto aprovado','O que você não comentou está aprovado',SVB('M4.500 12.500L9.500 17.500L19.500 7')],reprovado:['Reprovado','Não seguir com esta versão',SVB('M6 6L18 18M18 6L6 18')],observacao:['Observação','Nem aprova nem reprova: só o que você escreveu',SVB('M5 5.500H19A1 1 0 0 1 20 6.500V15.500A1 1 0 0 1 19 16.500H12L8 20V16.500H5A1 1 0 0 1 4 15.500V6.500A1 1 0 0 1 5 5.500Z')]}
