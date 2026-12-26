@@ -2,7 +2,7 @@
 
   python hub.py publicar --pasta "CLIENTE / CAMPANHAS" --chat "NOME DA CONVERSA" --titulo "1, Opções de título" --mensagem mensagem.md pagina.html [imagem.jpg ...]
         --mensagem: tudo o que você escreveria no chat sobre a entrega. Aparece no topo do item, com campo para a pessoa responder. Sem ela, não publica. No chat, só o link e uma linha.
-        mesmo título no mesmo chat = versão nova. Devolve o id do bloco. Visual pronto: copiar modelo.html e trocar o conteúdo.
+        mesmo título no mesmo chat = versão nova, só quando a peça mudou. Pergunta da pessoa se responde com responder, ou em item novo só com isso. Devolve o id do bloco. Visual pronto: copiar modelo.html e trocar o conteúdo.
         No HTML, data-ref="Linha > Coluna" em cada trecho: é o que diz à conversa onde está o comentário.
         Caixinha para aprovar: data-grupo="Produto" data-op="OPÇÃO" no elemento (uma por grupo; data-rec na recomendada). A página põe a classe "on" na
         marcada. Elemento com data-todos marca todas as recomendadas. As escolhas chegam junto do "geral".
@@ -152,7 +152,7 @@ def sem_decisao(b):
     V=b['versoes']; v=V[-1]
     if len(V)>1 and not v.get('resp') and recusou(V[-2]): return False  # a anterior foi reprovada: esta precisa de resposta
     return(not v.get('pede') or ja_ok(v) or resolveu(b)) and not {g for g,_ in opcoes(b['id'],v['n'])}-set(b.get('marcas',{}))-(comentadas(b) if v.get('env') else set())
-AVISO_VER='SEM AVISO: a pessoa já respondeu e não há escolha em aberto, então a versão entrou no item como "Claude atualizou", sem notificar. A mensagem do item conta o que mudou; no chat, mande o link e uma linha. Se você precisa do ok dela: python hub.py pedir-ok '
+AVISO_VER='SEM AVISO: a pessoa já respondeu e não há escolha em aberto, então a versão entrou no item como "Claude atualizou", sem notificar. Se você só respondeu a uma pergunta, ela não vai achar a resposta aqui: use responder, ou um item novo só com isso. A mensagem do item conta o que mudou; no chat, mande o link e uma linha. Se você precisa do ok dela: python hub.py pedir-ok '
 AVISO_NOV='NOVIDADE: não há escolha em aberto, então aparece como "Novidade para ver" e não cobra a pessoa. Se você precisa do ok dela: python hub.py pedir-ok '
 def entra(b,guarda_marcas):
     """Põe no ar a versão que estava guardada. O que a pessoa marcou e não enviou continua, se a opção ainda existir."""
@@ -177,6 +177,13 @@ def iguais(i,a,b):
     return L==sorted(os.listdir(p(b))) and all(open(os.path.join(p(a),f),'rb').read()==open(os.path.join(p(b),f),'rb').read() for f in L)
 def nao_lido(b): return b['estado']=='enviado' or any(x['estado']=='enviado' for x in partes(b))
 NAO_LI='a pessoa enviou algo em {} que você ainda não leu. Leia primeiro: python hub.py ler --chat "{}"'
+def sem_resposta(b):
+    """Comentário que a conversa leu e ainda não respondeu: [(como chamar no responder, texto)]."""
+    o=[(str(x['n']),x['texto']) for x in b['itens'] if x['estado']=='lido']
+    g=[proprio(x['texto']).strip() for x in b['geral'] if x['estado']=='lido' and not x.get('trocado')]
+    if any(g): o.append(('geral',' / '.join(t for t in g if t)))
+    if any(x['estado']=='lido' for x in b.get('desenho',[])): o.append(('desenho','a pessoa riscou o layout'))
+    return o
 def lembra(chat):
     """A pessoa pode ter enviado algo que a conversa não leu, ou enviar depois que a conversa parou de esperar."""
     L=[b['titulo'] for b in do_chat(chat) if nao_lido(b)]
@@ -214,6 +221,8 @@ def publicar(a):
         b=le(i) if os.path.exists(arq(i)) else dict(id=i,pasta=[p.strip() for p in a.pasta.split('/') if p.strip()],chat=a.chat,chat_id=chat,titulo=a.titulo,versoes=[],itens=[],geral=[],rascunho='',prox=1)
         if b['versoes'] and nao_lido(b): sys.exit('NÃO PUBLIQUEI: '+NAO_LI.format(i,a.chat))
         troca_v=a.trocar and b['versoes'] and not any(x['v']==len(b['versoes']) for x in b['itens']+b.get('desenho',[]))
+        S=[] if troca_v else sem_resposta(b)
+        if S: sys.exit(f'NÃO PUBLIQUEI: há comentário sem resposta em {i}. Publicar a página inteira de novo faria a pessoa reler tudo para achar a resposta.\n'+'\n'.join(f'- {n}: {" ".join(t.split())[:160]}' for n,t in S)+f'\nResponda no próprio comentário: python hub.py responder {i} '+' '.join(f'"{n}=..."' for n,_ in S)+'\nSe era pergunta, ou se há algo novo para ela ver ou decidir, publique um item novo (outro --titulo) só com isso, sem repetir a página. Versão nova aqui, depois de responder, só se a peça mudou.')
         if len(msg)<MIN_MENSAGEM and(msg or not troca_v):
             if not b['versoes'] and not os.listdir(d): os.rmdir(d)
             sys.exit(SEM_MENSAGEM)
