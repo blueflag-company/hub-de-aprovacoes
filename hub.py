@@ -505,8 +505,16 @@ def consulta(a):
 def apagar(a):
     with Trava():
         for i in a.ids:
+            if favorito(le(i)) and not a.mesmo_assim: print(f'NÃO apagado: {i} é favorito da pessoa. Pergunte a ela antes; com o ok, use --mesmo-assim'); continue
             if falta_enviar(le(i)) and not a.mesmo_assim: print(f'NÃO apagado: {i} tem resposta da pessoa ainda não enviada. Pergunte a ela antes; com o ok, use --mesmo-assim'); continue
             os.makedirs(os.path.join(DADOS,'.lixo'),exist_ok=True); shutil.move(os.path.join(DADOS,i),os.path.join(DADOS,'.lixo',f'{i}-{int(time.time())}')); print('apagado:',i)
+
+# ---------- favoritos: ficam fora da limpeza ----------
+# o item guarda a própria marca (vai e volta da lixeira com ele); a conversa inteira fica em dados/.favoritos.json e vale também para o que ela publicar depois
+def favoritas():
+    try: return [str(c) for c in json.load(open(os.path.join(DADOS,'.favoritos.json'),encoding='utf8'))]
+    except (OSError,ValueError,TypeError): return []
+def favorito(b,F=None): return bool(b.get('fav')) or b['chat_id'] in(favoritas() if F is None else F)
 
 # ---------- espaço: quanto cada conversa ocupa, abrir a pasta, lixeira ----------
 LIXO=os.path.join(DADOS,'.lixo'); NO_LIXO=re.compile(r'([a-z0-9-]+(?:__[a-z0-9-]+)?)-(\d{10})(\.versoes)?')
@@ -522,11 +530,11 @@ def velhas(b):
     fica={b['versoes'][-1]['n'],b.get('espera',{}).get('n')}|{x.get('v') for x in partes(b) if x['estado']!='feito'}
     return [p for v in b['versoes'] if v['n'] not in fica and os.path.isdir(p:=os.path.join(DADOS,b['id'],f"v{v['n']}"))]
 def espaco():
-    I=[]
+    I=[]; F=favoritas()
     for b in todos():
         d=os.path.join(DADOS,b['id']); h=os.path.join(d,'historico.jsonl')
         I.append(dict(id=b['id'],chat=b['chat'],chat_id=b['chat_id'],pasta=b['pasta'],titulo=b['titulo'],estado='visto' if b['estado']=='usuario' and b['versoes'][-1].get('visto') else b['estado'],tam=pesa(d),antigas=sum(map(pesa,velhas(b))),n_antigas=len(velhas(b)),versoes=len(b['versoes']),coment=len(b['itens']),desenhos=len(b.get('desenho',[])),
-            falta=falta_enviar(b),uso=max(b['versoes'][-1].get('c',0),os.path.getmtime(h) if os.path.exists(h) else 0)))
+            falta=falta_enviar(b),fav=bool(b.get('fav')),fav_chat=b['chat_id'] in F,uso=max(b['versoes'][-1].get('c',0),os.path.getmtime(h) if os.path.exists(h) else 0)))
     L=[]
     for n in os.listdir(LIXO) if os.path.isdir(LIXO) else []:
         m=NO_LIXO.fullmatch(n)
@@ -546,7 +554,7 @@ def abre_pasta(p,marca=False):
     elif sys.platform=='darwin': subprocess.Popen(['open','-R',p] if marca else ['open',p])
     else: subprocess.Popen(['xdg-open',os.path.dirname(p) if marca else p])
 def mexe_espaco(p,q):
-    """abre: mostra a pasta. lixeira: tira do hub (ids, ou só as versões antigas deles), com de_vez já libera o espaço. restaura e esvazia: nomes da lixeira."""
+    """abre: mostra a pasta. lixeira: tira do hub (ids, ou só as versões antigas deles), com de_vez já libera o espaço. Com poupa, os favoritos ficam mesmo que venham na lista. restaura e esvazia: nomes da lixeira. favorita: a conversa inteira."""
     if p=='abre':
         ids=[le(i)['id'] for i in list(q.get('ids',[]))[:200]]
         if q.get('lixo'): os.makedirs(LIXO,exist_ok=True); abre_pasta(LIXO)
@@ -559,7 +567,9 @@ def mexe_espaco(p,q):
         if p=='lixeira':
             os.makedirs(LIXO,exist_ok=True); k=int(time.time())
             for i in list(q['ids'])[:200]:
-                b=le(i); n=f'{i}-{k}'+('.versoes' if q.get('versoes') else ''); d=os.path.join(LIXO,n)
+                b=le(i)
+                if q.get('poupa') and favorito(b): continue
+                n=f'{i}-{k}'+('.versoes' if q.get('versoes') else ''); d=os.path.join(LIXO,n)
                 if q.get('versoes'):
                     V=velhas(b)
                     if not V: continue
@@ -585,6 +595,10 @@ def mexe_espaco(p,q):
                     os.replace(d,f)
         elif p=='esvazia':
             for n in list(q['nomes'])[:500]: some(n)
+        elif p=='favorita':
+            c=str(q['chat_id'])
+            if not do_chat(c): raise KeyError(c)
+            F=[x for x in favoritas() if x!=c]+([c] if q.get('v') else []); t=os.path.join(DADOS,'.favoritos.json'); json.dump(F,open(t+'.tmp','w',encoding='utf8'),ensure_ascii=False); os.replace(t+'.tmp',t)
         else: raise KeyError(p)
     return espaco()
 
@@ -689,6 +703,9 @@ def acao(p,q):
         elif p=='veredito':  # aprovado, reprovado ou observação: rascunho até a pessoa enviar
             if q.get('r') in VER: b['veredito']=q['r']
             else: b.pop('veredito',None)
+        elif p=='favorito':  # fica fora da limpeza de histórico; a conversa não é avisada
+            if q.get('v'): b['fav']=True
+            else: b.pop('fav',None)
         elif p=='depois':  # lembrete da própria pessoa: não muda o aviso nem a contagem, e a conversa não é avisada
             if q.get('v'): b['depois']=True
             else: b.pop('depois',None)
