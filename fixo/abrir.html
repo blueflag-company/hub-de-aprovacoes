@@ -27,7 +27,7 @@ p{margin-top:14px;font-size:16px;line-height:1.5;color:var(--mut);text-wrap:bala
 html[data-tema=escuro] .btn:focus-visible{outline-color:#fff}
 .fo{animation:brota .9s var(--ease) backwards}.bx{animation:sobe .6s var(--ease) both}
 @keyframes sobe{from{opacity:0;transform:translateY(16px)}}
-@keyframes brota{from{opacity:0;scale:.92;rotate:-6deg}}
+@keyframes brota{from{opacity:0;scale:.98;rotate:-1.5deg}}
 @media (max-width:620px){#link{--fo:min(172vw,100dvh)}.bx{padding:32px 26px 34px}h1{font-size:28px}.bts{flex-direction:column}.btn{width:100%}}
 @media (min-height:540px){#link{overflow:hidden}}
 @media (prefers-reduced-motion:reduce){.fo,.bx{animation:none}}
@@ -56,8 +56,8 @@ history.state?.feito?mostra():abre()
   l = l.filter(function (x) { return x !== u; }); u = l[Math.floor(Math.random() * l.length)]; try { localStorage.setItem('hubForma', u); } catch (e) {}
   im.onload = function () { im.hidden = false; }; im.src = '/fixo/forma-' + u + '.webp';
   if (!matchMedia('(hover:hover) and (pointer:fine)').matches || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  var x = 0, y = 0, ax = 0, ay = 0, q = 0, t0 = 0, anda = function (t) { var k = 1 - Math.exp(-Math.min(50, t - (t0 || t - 16)) / 160); t0 = t; ax += (x - ax) * k; ay += (y - ay) * k;
-    im.style.transform = 'perspective(1100px) rotateX(' + (-ay * 16).toFixed(2) + 'deg) rotateY(' + (ax * 18).toFixed(2) + 'deg) rotateZ(' + (ax * 12 + ay * 5).toFixed(2) + 'deg)';
+  var x = 0, y = 0, ax = 0, ay = 0, q = 0, t0 = 0, anda = function (t) { var k = 1 - Math.exp(-Math.min(50, t - (t0 || t - 16)) / 400); t0 = t; ax += (x - ax) * k; ay += (y - ay) * k;
+    im.style.transform = 'perspective(1100px) rotateX(' + (-ay * 4).toFixed(2) + 'deg) rotateY(' + (ax * 5).toFixed(2) + 'deg)';
     if (Math.abs(x - ax) + Math.abs(y - ay) > .002) q = requestAnimationFrame(anda); else { q = 0; t0 = 0; } }, gira = function (nx, ny) { x = nx; y = ny; if (!q) q = requestAnimationFrame(anda); };
   document.documentElement.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') gira(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
   document.documentElement.addEventListener('mouseleave', function () { gira(0, 0); });
