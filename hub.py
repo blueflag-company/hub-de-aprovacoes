@@ -706,6 +706,10 @@ def ha_nova():
     """Só pergunta ao GitHub qual é a versão mais nova. Instalar é com a pessoa: python hub.py atualizar."""
     i=instalada()
     if i: NOVA.update(sha=baixa(f'https://api.github.com/repos/{REPO}/commits/main',Accept='application/vnd.github.sha').decode().strip(),de=i)
+def ligado():
+    """O CLAUDE.md da pasta onde o hub mora (.claude) já fala do hub? Vale qualquer redação: a pessoa pode ter mudado a linha."""
+    try: return bool(re.search(r'hub[- ]de[- ]aprova[cç][oõ]es|localhost:4747',open(os.path.join(os.path.dirname(AQUI),'CLAUDE.md'),encoding='utf-8',errors='replace').read(),re.I))
+    except OSError: return False
 def tem_nova(): i=instalada(); return bool(i and re.fullmatch(r'[0-9a-f]{40}',NOVA['sha']) and NOVA['de']==i!=NOVA['sha'])  # instalou depois da última pergunta: a resposta guardada é velha
 def vigia(srv):
     eu=os.path.abspath(__file__); m=os.path.getmtime(eu); k=0
@@ -857,7 +861,7 @@ class H(BaseHTTPRequestHandler):
         if p=='/api/tudo':
             for i in up.parse_qs(up.urlparse(s.path).query).get('aberto',[''])[0].split(',')[:30]:
                 if re.fullmatch(r'[a-z0-9-]+(__[a-z0-9-]+)?',i) and os.path.exists(arq(i)): open(os.path.join(DADOS,'.aberto-'+i),'w').close()
-            B=todos(); return s.sai(200,dict(ir=IR if time.time()-IR.get('em',0)<120 else None,pasta=AQUI.replace(os.sep,'/'),nova=tem_nova(),app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
+            B=todos(); return s.sai(200,dict(ir=IR if time.time()-IR.get('em',0)<120 else None,pasta=AQUI.replace(os.sep,'/'),nova=tem_nova(),ligado=ligado(),app=max(os.path.getmtime(os.path.join(AQUI,*f)) for f in(('app.html',),('fixo','analise.css'))),blocos=B,ouvindo=[c for c in {b['chat_id'] for b in B} if ouvindo(c)]))
         if p=='/conversas':  # para o programa que encaixa o hub: só id, nome e quantas esperam, sem nada do conteúdo
             if s.headers.get('Origin') not in(None,URL,f'http://127.0.0.1:{PORTA}'): return s.sai(403,'{}')
             L={}
