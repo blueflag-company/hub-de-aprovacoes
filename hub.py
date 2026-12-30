@@ -720,6 +720,10 @@ def vigia(srv):
         if mudou: srv.troca=True; srv.shutdown(); return
 
 # ---------- página ----------
+def momento(q):
+    """Comentário em vídeo: o segundo (tempo) e qual vídeo da página (filme, a partir de 0)."""
+    if q.get('tempo') is None: return {}
+    return dict(tempo=round(min(1e6,max(0.0,float(q['tempo']))),3),filme=min(999,max(0,int(q.get('filme') or 0))))
 def acao(p,q):
     with Trava():
         b=le(q['id']); V=len(b['versoes']); V=min(V,max(1,int(q.get('v') or V))) if p in('pino','traco') else V  # o comentário fica na versão em que foi feito
@@ -729,7 +733,7 @@ def acao(p,q):
             if q.get('n'):
                 x=[x for x in b['itens'] if x['n']==q['n'] and x['estado']=='rascunho'][0]; x['texto']=t
             else:
-                b['itens'].append(dict(n=b['prox'],v=V,ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho')); b['prox']+=1
+                b['itens'].append(dict(n=b['prox'],v=V,ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80],x=float(q['x']),y=float(q['y']),texto=t,em=agora(),estado='rascunho',**momento(q))); b['prox']+=1
         elif p=='corrige':  # muda o que já foi enviado. Até o próximo Enviar, continua valendo o texto antigo
             x=next((x for x in b['itens'] if x['n']==q['n']),None) if q.get('n') else b['geral'][int(q['g'])]
             t=str(q['texto']).strip()[:20000]
@@ -738,13 +742,13 @@ def acao(p,q):
                 else: x.pop('novo',None)
         elif p=='mover':  # só enquanto a conversa não leu; depois ela já trabalhou com o ponto antigo
             x=next((x for x in b['itens'] if x['n']==q['n'] and x['estado'] in('rascunho','enviado')),None)
-            if x: x.update(x=min(1,max(0,float(q['x']))),y=min(1,max(0,float(q['y']))),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80])
+            if x: x.pop('tempo',None); x.pop('filme',None); x.update(**momento(q),x=min(1,max(0,float(q['x']))),y=min(1,max(0,float(q['y']))),ref=str(q.get('ref',''))[:120],trecho=str(q.get('trecho',''))[:80])
         elif p=='limpar':
             b['itens']=[x for x in b['itens'] if x['estado']!='rascunho']; b['desenho']=[x for x in b.get('desenho',[]) if x['estado']!='rascunho']
         elif p=='volta':  # desfazer: devolve o que a pessoa tinha apagado e ainda não enviou
             for x in q.get('itens',[])[:500]:
                 n=int(x['n'])
-                if 0<n<b['prox'] and not any(y['n']==n for y in b['itens']): b['itens'].append(dict(n=n,v=min(V,max(1,int(x['v']))),ref=str(x.get('ref',''))[:120],trecho=str(x.get('trecho',''))[:80],x=min(1,max(0,float(x['x']))),y=min(1,max(0,float(x['y']))),texto=str(x['texto'])[:4000],em=str(x.get('em') or agora())[:20],estado='rascunho'))
+                if 0<n<b['prox'] and not any(y['n']==n for y in b['itens']): b['itens'].append(dict(n=n,v=min(V,max(1,int(x['v']))),ref=str(x.get('ref',''))[:120],trecho=str(x.get('trecho',''))[:80],x=min(1,max(0,float(x['x']))),y=min(1,max(0,float(x['y']))),texto=str(x['texto'])[:4000],em=str(x.get('em') or agora())[:20],estado='rascunho',**momento(x)))
             b['itens'].sort(key=lambda x:x['n'])
             for x in q.get('desenho',[])[:500]: b.setdefault('desenho',[]).append(novo_traco(x,V))
         elif p=='apagar': b['itens']=[x for x in b['itens'] if not(x['n']==q['n'] and x['estado']=='rascunho')]
@@ -816,18 +820,34 @@ def acao(p,q):
         grava(b); return veste(b)
 # a página de uma análise só mostra: não roda script nem fala com fora, nem aberta direto no navegador
 ISOLA="sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+ESPACO_FILME=b'<style>video{margin-bottom:270px!important}</style>'  # lugar dos controles que a página do hub põe embaixo de cada vídeo
 class H(BaseHTTPRequestHandler):
     def log_message(s,*a): pass
-    def sai(s,c,corpo,tipo='application/json; charset=utf-8',protege=False):
+    def sai(s,c,corpo,tipo='application/json; charset=utf-8',protege=False,mais={}):
         if not isinstance(corpo,bytes): corpo=(corpo if isinstance(corpo,str) else json.dumps(corpo,ensure_ascii=False)).encode('utf8')
         s.send_response(c); s.send_header('Content-Type',tipo); s.send_header('Content-Length',str(len(corpo))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff'); s.send_header('X-Hub','menu')  # o que este hub sabe fazer: quem o encaixa confere antes de pedir
         s.send_header('Content-Security-Policy',ISOLA if protege else "frame-ancestors 'self'"); s.send_header('X-Frame-Options','SAMEORIGIN')  # nenhum outro site mostra o hub dentro dele
+        for k,v in mais.items(): s.send_header(k,v)
         s.end_headers(); s.wfile.write(corpo)
     def host(s): return s.headers.get('Host') in(f'localhost:{PORTA}',f'127.0.0.1:{PORTA}')
     def arquivo(s,raiz,rel,protege=False):
         f=os.path.realpath(os.path.join(raiz,*up.unquote(rel).split('/'))); r=os.path.realpath(raiz)
         if os.path.commonpath([f,r])!=r or not os.path.isfile(f): return s.sai(404,'{}')
-        t=mimetypes.guess_type(f)[0] or 'application/octet-stream'; s.sai(200,open(f,'rb').read(),t+('; charset=utf-8' if t=='text/html' else ''),protege)
+        t=mimetypes.guess_type(f)[0] or 'application/octet-stream'
+        if t.startswith(('video/','audio/')): return s.midia(f,t,protege)
+        c=open(f,'rb').read()
+        if protege and t=='text/html' and b'<video' in c: c+=ESPACO_FILME
+        s.sai(200,c,t+('; charset=utf-8' if t=='text/html' else ''),protege)
+    def midia(s,f,t,protege):
+        """Vídeo e áudio em partes (Range): sem isso o navegador não consegue pular para outro ponto."""
+        N=os.path.getsize(f); m=re.fullmatch(r'bytes=(\d*)-(\d*)',s.headers.get('Range','').strip()); de,ate=0,N-1
+        if m and (m[1] or m[2]):
+            if m[1]: de=int(m[1]); ate=min(int(m[2]),N-1) if m[2] else N-1
+            else: de=max(0,N-int(m[2]))
+            if de>=N or de>ate: return s.sai(416,b'',t,protege,{'Content-Range':f'bytes */{N}'})
+        else: m=None
+        with open(f,'rb') as a: a.seek(de); c=a.read(ate-de+1)
+        s.sai(206 if m else 200,c,t,protege,{'Accept-Ranges':'bytes',**({'Content-Range':f'bytes {de}-{ate}/{N}'} if m else {})})
     def do_GET(s):
         if not s.host(): return s.sai(403,'{}')
         p=s.path.split('?')[0]
