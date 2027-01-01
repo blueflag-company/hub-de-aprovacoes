@@ -824,7 +824,8 @@ def acao(p,q):
         grava(b); return veste(b)
 # a página de uma análise só mostra: não roda script nem fala com fora, nem aberta direto no navegador
 ISOLA="sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
-ESPACO_FILME=b'<style>video{margin-bottom:270px!important}</style>'  # lugar dos controles que a página do hub põe embaixo de cada vídeo
+# vídeo sem largura abre no tamanho do arquivo (1080 x 1920) e cobre a coluna ao lado: cabe na coluna e na tela, e o estilo da página manda mais (:where)
+ESPACO_FILME=b'<style>:where(video){max-width:100%}:where(video[width][height]){height:auto}:where(video:not([width],[height])){max-height:1000px}video{margin-bottom:270px!important}</style>'  # a margem é o lugar dos controles que a página do hub põe embaixo de cada vídeo
 class H(BaseHTTPRequestHandler):
     def log_message(s,*a): pass
     def sai(s,c,corpo,tipo='application/json; charset=utf-8',protege=False,mais={}):
